@@ -1,4 +1,4 @@
-# Pendiente de publicar
+# 0.91.0 — PDF privados y creación de productos desde tickets
 
 - Aviso cuando la versión del panel cargado difiere de la instalada en Home Assistant, con «Recargar panel» y confirmación para evitar perder una edición.
 - Los PDF subidos y los tickets digitales de Mercadona se conservan en el almacenamiento privado de Home Assistant. «Ver ticket PDF» permite abrir el original desde la revisión y el detalle de la compra, mediante una conexión autenticada de administrador.

@@ -1,6 +1,6 @@
 # PDF y creación de productos desde tickets
 
-Cambios locales pendientes de publicar, preparados sobre 0.90.6.
+Disponible desde la versión 0.91.0.
 
 ## PDF originales
 

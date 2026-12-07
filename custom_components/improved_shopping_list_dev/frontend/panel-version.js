@@ -1,5 +1,5 @@
 // Keep the build version literal: reading it from HA would hide a cached bundle.
-export const PANEL_VERSION = '0.90.6';
+export const PANEL_VERSION = '0.91.0';
 
 export class PanelVersionNotice {
   constructor(host, getHass) {

@@ -121,7 +121,7 @@ const hass={
     return ()=>listeners.delete(listener);
   }},
   callWS:async(msg)=>{
-    if(msg.type==='improved_shopping_list_dev/panel_version')return {version:'0.90.6'};
+    if(msg.type==='improved_shopping_list_dev/panel_version')return {version:'0.91.0'};
     (window.wsRequests??=[]).push(msg.type);
     if(msg.type.startsWith('improved_shopping_list_dev/routines/')){
       if(window.failRoutine)throw new Error('No se ha podido guardar la rutina');
@@ -3798,7 +3798,7 @@ async function checkPendingTicketFeatures(browser,url,errors){
     const panel=window.testPanel,original=panel._hass.callWS;window.featureCalls=[];window.searchMode='unique';
     panel._hass.callWS=async message=>{
       window.featureCalls.push(message);
-      if(message.type.endsWith('/panel_version'))return {version:'0.91.0'};
+      if(message.type.endsWith('/panel_version'))return {version:'0.92.0'};
       if(message.type.endsWith('/catalog/search_stores')){
         const candidate={name:'Trozos de salmón en salsa perro adulto',url:'https://tienda.mercadona.es/product/1',reference_id:'1',price:1.5,search_complete:true};
         const result={results:[{store:'mercadona',store_name:'Mercadona',candidates:window.searchMode==='multiple'?[candidate,{...candidate,url:'https://tienda.mercadona.es/product/2',reference_id:'2'}]:[candidate]}],browser:[]};
@@ -3813,7 +3813,7 @@ async function checkPendingTicketFeatures(browser,url,errors){
     };
     await panel._versionNotice.check();
   });
-  const banner=page.locator('#panel-version-notice');await banner.waitFor({state:'visible'});assert.match(await banner.textContent(),/0.90.6.*0.91.0/);
+  const banner=page.locator('#panel-version-notice');await banner.waitFor({state:'visible'});assert.match(await banner.textContent(),/0.91.0.*0.92.0/);
   page.once('dialog',dialog=>dialog.dismiss());await banner.getByRole('button',{name:'Recargar panel'}).click();assert.equal(await page.evaluate(()=>Boolean(window.testPanel)),true);
   const open=()=>page.evaluate(()=>{void window.testPanel._createReceiptProduct('SALSA SALMO GOSSOS',{store:'mercadona',line:{description:'SALSA SALMO GOSSOS',count:2,unit_price:1.5,amount:3}});});
   const close=async()=>{await page.locator('isl-dev-catalog').locator('dialog').first().evaluate(dialog=>dialog.close());await page.waitForFunction(()=>!window.testPanel.shadowRoot.querySelector('isl-dev-catalog')._receiptCreate);};
@@ -3832,12 +3832,12 @@ async function checkPendingTicketFeatures(browser,url,errors){
   await close();await page.evaluate(()=>window.releaseSearch());
   assert.equal(await page.evaluate(()=>window.featureCalls.some(m=>m.url)),false);
   await page.evaluate(async()=>{
-    const {MercadonaAccountPanel}=await import('/mercadona-account.js?v=0.90.6');
+    const {MercadonaAccountPanel}=await import('/mercadona-account.js?v=0.91.0');
     const account=new MercadonaAccountPanel();document.body.append(account);account.hass=window.testPanel._hass;await account.activate();
   });
   const account=page.locator('isl-dev-mercadona-account');await account.getByRole('button',{name:'Recuperar PDF antiguos del correo'}).click();
   await account.locator('#status-note').filter({hasText:'PDF recuperados: 1. Ya guardados: 1. No encontrados: 0.'}).waitFor();
-  await page.evaluate(async()=>{const {receiptPdfButton}=await import('/receipt-pdf.js?v=0.90.6');document.body.append(receiptPdfButton(window.testPanel._hass,{receipt_id:'synthetic'},true));});
+  await page.evaluate(async()=>{const {receiptPdfButton}=await import('/receipt-pdf.js?v=0.91.0');document.body.append(receiptPdfButton(window.testPanel._hass,{receipt_id:'synthetic'},true));});
   const popupPromise=page.waitForEvent('popup');await page.getByRole('button',{name:'Ver ticket PDF',exact:true}).click();const popup=await popupPromise;
   await page.waitForFunction(()=>window.featureCalls.some(m=>m.type.endsWith('/receipts/pdf')&&m.receipt_id==='synthetic'));
   await popup.waitForURL(/blob:/);await popup.close();
