@@ -849,7 +849,7 @@ async function checkUniversalPurchaseSettings(browser,url,errors) {
   await universalPage.waitForFunction(()=>window.listSettings.purchase_detection.shops[0].zones.includes('zone.created_shop'));
 
   assert.equal(await universalSettings.getByLabel('Permanencia mínima en la zona (minutos)',{exact:true}).inputValue(),'5');
-  assert.deepEqual(await universalSettings.locator('.store-row:visible h3').allTextContents(),['Carrefour','Lidl']);
+  assert.deepEqual(await universalSettings.locator('.store-row:visible h3').allTextContents(),['Carrefour','DIA','Lidl','Mercadona']);
   await universalPage.evaluate(()=>{const panel=window.testPanel;panel.hass={...panel._hass,states:{...panel._hass.states,
     'person.one':{entity_id:'person.one',state:'home',attributes:{friendly_name:'Ana',entity_picture:'/local/ana.png'}},
     'person.two':{entity_id:'person.two',state:'home',attributes:{friendly_name:'Luis'}}}};});
