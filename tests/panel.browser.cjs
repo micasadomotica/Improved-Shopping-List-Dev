@@ -3216,7 +3216,7 @@ async function checkMercadonaLocation(browser,url,errors){
     await source.getByRole('button',{name:'Configurar catálogo de Mercadona',exact:true}).click();
     await source.getByRole('button',{name:'Código postal de entrega',exact:true}).click();
   };
-  if(universal)assert.equal(await settings.getByRole('button',{name:'Ajustes de Mercadona',exact:true}).count(),0);
+  if(universal)assert.equal(await settings.getByRole('button',{name:'Ajustes de Mercadona',exact:true}).count(),1);
   await openLocation();
   const dialog=settings.locator('#store-dialog'),postal=dialog.getByLabel('Código postal de entrega',{exact:true});
   await postal.fill('28001');await dialog.getByRole('button',{name:'Guardar zona',exact:true}).click();
