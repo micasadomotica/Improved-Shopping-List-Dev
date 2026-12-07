@@ -351,7 +351,7 @@ const hass={
       const receipt=structuredClone(window.receiptDraft);
       for(const [index,line] of receipt.lines.entries()){
         const edit=msg.lines[index],product=receiptOptions().products.find(p=>p.id===edit.product_id);
-        Object.assign(line,{product_name:product?.name??'',replenished:edit.replenish,quantity:edit.quantity,unit:edit.unit,price_saved:edit.save_price});
+        Object.assign(line,{product_id:edit.product_id,discarded:Boolean(edit.discarded),product_name:product?.name??'',replenished:edit.replenish,quantity:edit.quantity,unit:edit.unit,price_saved:edit.save_price});
         if(edit.replenish){let stock=window.stockItems.find(item=>item.catalog_product_id===edit.product_id);if(!stock){stock={id:crypto.randomUUID(),catalog_product_id:edit.product_id,name:product.name,quantity:0,unit:edit.unit,revision:0};window.stockItems.push(stock);}stock.quantity+=edit.quantity;stock.full_quantity=stock.quantity;stock.revision++;}
       }
       window.emitStock();
@@ -1012,7 +1012,7 @@ async function checkLidlAccount(browser,url,errors){
   const purchases=page.locator('isl-dev-purchases');
   await purchases.evaluate(el=>{
     const base={store:'lidl',store_name:'Lidl',purchased_at:new Date().toISOString(),total:8.94,article_count:null,lines:[],summary_only:true,account_key:'lidl-purchase',ticket_available:true};
-    el._session.receipts=[{...base,id:'lidl-summary'},{...base,id:'lidl-no-ticket',ticket_available:false},{...base,id:'lidl-reviewed',summary_only:false,lines:[{description:'Producto Lidl',count:1,unit_price:8.94,amount:8.94}]}];el._session.loaded=true;el._session.loading=false;el._render();
+    el._session.receipts=[{...base,id:'lidl-summary'},{...base,id:'lidl-no-ticket',ticket_available:false},{...base,id:'lidl-reviewed',summary_only:false,lines:[{description:'Producto Lidl',discarded:true,count:1,unit_price:8.94,amount:8.94}]}];el._session.loaded=true;el._session.loading=false;el._render();
   });
   const lidlPurchase=purchases.locator('#history [data-id="lidl-summary"]');
   assert.equal(await lidlPurchase.locator('.ticket-open').count(),1);
@@ -1082,7 +1082,7 @@ async function checkSpendingChart(browser,url,errors){
     await spendingPage.addInitScript(()=>{
       const now=new Date(),first=new Date(now.getFullYear(),now.getMonth()-5,1),before=new Date(first.getTime()-1);
       const receipts=[['recent','carrefour','Carrefour',now.toISOString(),9],['start','carrefour','Carrefour',first.toISOString(),2],['before','carrefour','Carrefour',before.toISOString(),3],['older','carrefour','Carrefour','2025-01-10T12:00:00',4],['j1','carrefour','Carrefour','2026-01-10T12:00:00',10.25],['j2','mercadona','Mercadona','2026-01-15T12:00:00',20],['j3','carrefour','Carrefour','2026-01-20T12:00:00',5.5],['f1','mercadona','Mercadona','2026-02-15T12:00:00',40]];
-      localStorage.setItem('receipt-fixture',JSON.stringify(receipts.map(([id,store,store_name,purchased_at,total])=>({id,store,store_name,purchased_at,total,article_count:1,lines:[{description:'Producto '+id,count:1,unit_price:total,amount:total}]}))));
+      localStorage.setItem('receipt-fixture',JSON.stringify(receipts.map(([id,store,store_name,purchased_at,total])=>({id,store,store_name,purchased_at,total,article_count:1,lines:[{description:'Producto '+id,discarded:true,count:1,unit_price:total,amount:total}]}))));
     });
     await spendingPage.goto(url);await spendingPage.getByRole('button',{name:'Stock',exact:true}).click();await spendingPage.getByRole('button',{name:'Analítica',exact:true}).click();await spendingPage.getByRole('tab',{name:'Compras',exact:true}).click();
     const spending=spendingPage.locator('isl-dev-purchases');await spending.locator('#history .ticket').first().waitFor();
@@ -5421,6 +5421,8 @@ async function main() {
     assert.equal(await purchasePage.evaluate(()=>window.receiptLinks.filter(line=>line.product_id).length),2);
     await purchases.locator('#ticket-file').setInputFiles(ticketFile);await review.waitFor();
     assert.equal(await cerealLine.locator('.linked-name').textContent(),'→ Flautines');
+    // Complete this receipt before testing its history detail; unlinked lines reopen review.
+    await review.getByRole('button',{name:'Descartar línea ANACARDO CRUDO 200',exact:true}).click();
     await review.getByRole('button',{name:'Continuar',exact:true}).click();
     await review.locator('#stock-only').waitFor();
     assert.equal(await review.locator('#step-title').isVisible(),false);
@@ -6188,6 +6190,8 @@ async function main() {
     assert.match(await invoiceReview.locator('#review-summary').textContent(),/Factura/);
     await invoiceReview.locator('#linked-products-group > summary').click();
     assert.equal(await invoiceReview.locator('[data-line-id="0"] .receipt-ean').textContent(),'EAN: 1234567890128');
+    await invoiceReview.getByRole('button',{name:'Descartar línea FLAUTIN CEREALES',exact:true}).click();
+    await invoiceReview.getByRole('button',{name:'Descartar línea ANACARDO CRUDO 200',exact:true}).click();
     await invoiceReview.getByRole('button',{name:'Continuar',exact:true}).click();
     await invoiceReview.getByRole('button',{name:'Continuar',exact:true}).click();
     assert.match(await invoiceReview.locator('#step-help').textContent(),/antes de descuentos y no incluye el envío/);
