@@ -5388,6 +5388,8 @@ async function main() {
     await cerealLine.getByRole('button',{name:'Crear producto para FLAUTIN CEREALES',exact:true}).click();
     const receiptProduct=purchasePage.locator('isl-dev-catalog').getByRole('dialog',{name:'Nuevo producto',exact:true});
     assert.equal(await receiptProduct.getByLabel('Nombre del producto',{exact:true}).inputValue(),'FLAUTIN CEREALES');
+    assert.equal(await receiptProduct.getByRole('button',{name:'Alternativas',exact:true}).getAttribute('aria-pressed'),'true');
+    await receiptProduct.getByRole('button',{name:'Características',exact:true}).click();
     await receiptProduct.getByLabel('Nombre del producto',{exact:true}).fill('Flautines');
     await receiptProduct.getByRole('button',{name:'Guardar producto',exact:true}).click();
     await receiptProduct.waitFor({state:'hidden'});
