@@ -5524,6 +5524,8 @@ async function main() {
     assert.equal(confirmed.lines[0].save_price,false);assert.equal(confirmed.lines[1].save_price,true);
     assert.equal(confirmed.lines[1].quantity,2);assert.equal(confirmed.lines[1].unit,'uds');
     assert.equal(await purchasePage.evaluate(()=>window.stockItems.find(item=>item.name==='Flautines').quantity),2);
+    assert.deepEqual(errors,[]);
+    assert.equal(await purchases.locator('#purchase-detail').isVisible(),true);
     await purchases.getByText('Seitán: 250 g repuestos',{exact:true}).waitFor();
     assert.ok(await purchases.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await purchasePage.screenshot({path:'test-results/purchase-history-mobile.png',fullPage:true});

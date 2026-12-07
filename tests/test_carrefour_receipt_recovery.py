@@ -5,7 +5,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 import time
 import unittest
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 from homeassistant.util import dt as dt_util
 from custom_components.improved_shopping_list_dev.catalog import CatalogError
@@ -16,6 +16,10 @@ from custom_components.improved_shopping_list_dev.receipts import ReceiptManager
 
 class CarrefourReceiptRecoveryTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
+        documents = patch('custom_components.improved_shopping_list_dev.receipts.ReceiptDocuments', autospec=True)
+        self.addCleanup(documents.stop)
+        self.documents = documents.start().return_value
+        self.documents.has.return_value = False
         self.when=dt_util.now().isoformat()
         self.detail={"ticketId":"test-ticket","date":self.when,"header":{"netAmount":5,"numberItems":1,"numberLinesItems":1},"totalDiscount":-1,"items":[{"description":"PAN","numberUnits":1,"netAmount":7}],"private_customer":"DO_NOT_LOG"}
         self.receipt={"id":"pdf-ticket","total":5,"purchased_at":self.when,"store":"carrefour","lines":[]}
@@ -35,6 +39,7 @@ class CarrefourReceiptRecoveryTests(unittest.IsolatedAsyncioTestCase):
         result=await self.account.async_preview("owner","key")
         self.assertEqual(result["receipt"]["total"],5)
         self.assertEqual(self.account._http.await_count,2)
+        self.documents.async_save.assert_awaited_once_with(self.receipt, b'%PDF-test')
         diag=self.account.activity.record.call_args.kwargs["diagnostics"]
         self.assertEqual(diag["detail_format_error"],"receipt_detail_amount")
         self.assertEqual(diag["items_subtotal"],7)
@@ -46,6 +51,7 @@ class CarrefourReceiptRecoveryTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(CarrefourAccountError) as error:
             await self.account.async_preview("owner","key")
         self.assertEqual(error.exception.diagnostics["pdf_error"],"receipt_purchase_mismatch")
+        self.documents.async_save.assert_not_awaited()
         self.receipts._prepare_preview.assert_not_awaited()
 
     async def test_pdf_with_different_day_is_not_prepared(self):

@@ -5,7 +5,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 import time
 import unittest
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 from homeassistant.util import dt as dt_util
 from custom_components.improved_shopping_list_dev.catalog import CatalogError
@@ -15,6 +15,9 @@ from custom_components.improved_shopping_list_dev.ticket_accounts import TicketA
 
 class PurchaseRecoveryTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
+        documents = patch('custom_components.improved_shopping_list_dev.receipts.ReceiptDocuments', autospec=True)
+        self.addCleanup(documents.stop)
+        documents.start().return_value.has.return_value = False
         now=dt_util.now().isoformat()
         self.detected={"id":"detected","detected_purchase":True,"store":"unknown","purchased_at":now,"needs_details":True,"summary_only":True,"total":None,"completed_products":[{"name":"Pan"}],"shoppers":["person.one"]}
         self.summary={"id":"saved","store":"carrefour","purchased_at":now,"summary_only":True,"account_key":"private-ref","total":5.22,"ticket_available":True}
