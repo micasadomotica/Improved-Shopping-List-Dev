@@ -1,4 +1,5 @@
 import { StockSession } from "./stock-client.js?v=0.90.6";
+import { PanelVersionNotice } from "./panel-version.js?v=0.90.6";
 import { QuantitySession, purchaseQuantity, quantityLabel } from "./quantity-client.js?v=0.90.6";
 import { installDialogCloseButtons } from "./dialog-controls.js?v=0.90.6";
 import { FEATURES, TodoSession, errorMessage, isAvailable, supports } from "./todo-client.js?v=0.90.6";
@@ -88,6 +89,7 @@ class ImprovedShoppingListPanel extends HTMLElement {
     this._ensureStarted();
     if (this._view === "settings" && this._sectionsReady.has("settings")) this.shadowRoot.querySelector("isl-dev-settings").hass = value;
     if (previousConnection && previousConnection !== value.connection) {
+      void this._versionNotice?.check();
       void this._settings.start();
       void this._attention.start();
       void this._catalog.start();
@@ -117,6 +119,7 @@ class ImprovedShoppingListPanel extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this._versionNotice?.stop();
     clearInterval(this._stockClock);
     document.removeEventListener("visibilitychange", this._onVisibility);
     this._session.dispose();
@@ -139,6 +142,8 @@ class ImprovedShoppingListPanel extends HTMLElement {
   _ensureStarted() {
     if (!this.isConnected || !this._built || !this._hass || !this._panel || this._started) return;
     this._started = true;
+    this._versionNotice??=new PanelVersionNotice(this,()=>this._hass);
+    this._versionNotice.start();
     void this._settings.start();
     void this._attention.start();
     void this._catalog.start();
@@ -185,12 +190,12 @@ class ImprovedShoppingListPanel extends HTMLElement {
     this._modules.set(name,pending);return pending;
   }
 
-  async _createReceiptProduct(name) {
+  async _createReceiptProduct(name, context) {
     await this._loadSection('catalog');
     const catalog=this.shadowRoot.querySelector('isl-dev-catalog');
     catalog.hass=this._hass;catalog.readerData=this._readers;
     this._receiptCatalogOpen=true;this._syncOptionalSessions();
-    try{return await catalog.createProduct(name);}
+    try{return await catalog.createProduct(name, context);}
     finally{this._receiptCatalogOpen=false;this._syncOptionalSessions();}
   }
 
@@ -522,7 +527,7 @@ class ImprovedShoppingListPanel extends HTMLElement {
     root.querySelector('#nav-analytics').addEventListener('click',()=>this._switchView('analytics'));
     root.querySelector('isl-dev-purchases').addEventListener('receipt-busy',event=>{this._receiptBusy=event.detail;this._renderData();});
     root.querySelector('isl-dev-purchases').addEventListener('receipt-imported',()=>{void this._quantities.refresh();this._analyticsView='purchases';void this._stock.refresh();void this._refreshRowPrices();this._renderData();});
-    root.querySelector('isl-dev-purchases').createProduct=name=>this._createReceiptProduct(name);
+    root.querySelector('isl-dev-purchases').createProduct=(name,context)=>this._createReceiptProduct(name,context);
     root.querySelector("#pending-total").addEventListener("click", () => {
       this._ticket = true;
       this._renderData();

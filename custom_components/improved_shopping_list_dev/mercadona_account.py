@@ -340,6 +340,8 @@ class MercadonaAccount(DiaAccount):
                 for index, receipt in await self.hass.async_add_executor_job(_parse_pdfs, messages.get(uid, [])):
                     reference = "ticket:" + receipt["identity"]
                     key = self.receipts._account_key(reference, STORE)
+                    receipt["account_key"] = key
+                    await self.receipts.documents.async_save(receipt, messages[uid][index])
                     self._parsed[key] = receipt
                     self._session["purchase_refs"][key] = {"source": "mail", "reference": reference, "amount": receipt["total"],
                         "purchased_at": receipt["purchased_at"], "uid": uid, "validity": validity, "index": index,
@@ -401,14 +403,61 @@ class MercadonaAccount(DiaAccount):
             chunk = uids[start:start+BATCH]
             messages = await self.hass.async_add_executor_job(self._mailbox().fetch, validity, chunk)
             for uid in chunk:
-                for _index, receipt in await self.hass.async_add_executor_job(_parse_pdfs, messages.get(uid, [])):
+                for index, receipt in await self.hass.async_add_executor_job(_parse_pdfs, messages.get(uid, [])):
                     key = self.receipts._account_key("ticket:" + receipt["identity"], STORE)
                     if key in missing[uid]:
+                        receipt["account_key"] = key
+                        await self.receipts.documents.async_save(receipt, messages[uid][index])
                         self._parsed[key] = receipt
             if not self._active or generation != self._generation:
                 raise MercadonaAccountError("La conexión de Mercadona ha cambiado.", "inactive")
             if start + BATCH < len(uids):
                 await asyncio.sleep(1)
+
+    async def async_recover_documents(self, owner):
+        """Backfill originals only. Never import, confirm or reprocess a purchase."""
+        if not self._mail_connected():
+            raise MercadonaAccountError("Conecta el ticket digital de Mercadona.", "not_connected")
+        if self._lock.locked():
+            raise MercadonaAccountError("Espera a que termine la consulta de Mercadona.", "history_sync")
+        async with self._lock:
+            generation = self._generation
+            documents = self.receipts.documents
+            await documents.async_load()
+            saved = [row for row in self.receipts.stock.receipts["history"].values() if row.get("store") == STORE and not row.get("detected_purchase")]
+            missing = [row for row in saved if not documents.has(row)]
+            result = {"downloaded": 0, "existing": len(saved)-len(missing), "missing": len(missing)}
+            if not missing:
+                return result
+            dates = [dt_util.parse_datetime(row.get("purchased_at", "")) for row in missing]
+            since = min((date.date() for date in dates if date), default=history_start(dt_util.now()))
+            mailbox = self._mailbox()
+            # Deliberately include already seen UIDs and do not change mail_seen.
+            validity, uids = await self.hass.async_add_executor_job(mailbox.search, since)
+            for start in range(0, len(uids), BATCH):
+                messages = await self.hass.async_add_executor_job(mailbox.fetch, validity, uids[start:start+BATCH])
+                for pdfs in messages.values():
+                    for index, receipt in await self.hass.async_add_executor_job(_parse_pdfs, pdfs):
+                        if not self._active or generation != self._generation:
+                            raise MercadonaAccountError("La conexión de Mercadona ha cambiado.", "inactive")
+                        key = self.receipts._account_key("ticket:"+receipt["identity"], STORE)
+                        receipt["account_key"] = key
+                        matches = [row for row in missing if
+                            (row.get("identity") == receipt["identity"] or row.get("account_key") == key)
+                            and round(row["total"]*100) == round(receipt["total"]*100)
+                            and self.receipts._purchase_day(row) == self.receipts._purchase_day(receipt)]
+                        if len(matches) != 1:
+                            continue
+                        await documents.async_save({**receipt, "id": matches[0]["id"]}, pdfs[index])
+                        missing.remove(matches[0])
+                        result["downloaded"] += 1
+                if not missing:
+                    break
+                if start+BATCH < len(uids):
+                    await asyncio.sleep(1)
+            result["missing"] = len(missing)
+            self.receipts.stock._notify()
+            return result
 
     async def async_sync_history(self, owner):
         if self._sync_lock.locked():

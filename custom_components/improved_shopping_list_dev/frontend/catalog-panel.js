@@ -1,4 +1,5 @@
 import { ReplenishmentEditor, replenishmentMarkup } from './replenishment-editor.js?v=0.90.6';
+import { receiptSearchChoice } from './receipt-product-search.js?v=0.90.6';
 const priceValue=value=>value==null||value===''?'':Number(Number(value).toFixed(2));
 import { purchaseQuantity, quantityLabel } from "./quantity-client.js?v=0.90.6";
 import { referenceContentControls, barcodeIdentity, validReferenceContent, validReferenceFormat, weightFormat, pendingProductInformation } from "./reference-formats.js?v=0.90.6";
@@ -35,17 +36,19 @@ function iconButton(mdi, label, className = "") {
 }
 
 class ImprovedShoppingCatalog extends HTMLElement {
-  createProduct(suggestedName) {
+  createProduct(suggestedName, context=null) {
     if(this._saving||this._receiptCreate)throw new Error('Espera a que termine la edición del producto.');
     this._receiptCreate=true;this._receiptCreated=null;this._ensureBuilt();
     this.hidden=false;this.setAttribute('receipt-editor','');
     const dialog=this.shadowRoot.querySelector('dialog');
     return new Promise(resolve=>{
       dialog.addEventListener('close',()=>{
+        this._storeSearchToken++;this._receiptSearchContext=null;
         this.removeAttribute('receipt-editor');this.hidden=!this._active;this._receiptCreate=false;
         resolve(this._receiptCreated);
       },{once:true});
       this._openProduct(undefined,suggestedName);
+      if(context){this._receiptSearchContext=structuredClone(context);this._switchProductView('additional');void this._searchStores(true);}
     });
   }
   constructor() {
@@ -1908,7 +1911,7 @@ class ImprovedShoppingCatalog extends HTMLElement {
     }
   }
 
-  async _searchStores(){
+  async _searchStores(automatic=false){
     const root=this.shadowRoot,status=root.querySelector('#store-search-status'),results=root.querySelector('#store-search-results'),button=root.querySelector('#search-stores');
     const query=(root.querySelector('#product-form [name="name"]')?.value??'').trim();
     delete status.dataset.error;
@@ -1916,8 +1919,9 @@ class ImprovedShoppingCatalog extends HTMLElement {
     const token=(this._storeSearchToken||0)+1;this._storeSearchToken=token;
     button.disabled=true;status.textContent='Buscando «'+query+'» en tus tiendas…';results.replaceChildren();
     try{
-      const data=await this._hass.callWS({type:'improved_shopping_list_dev/catalog/search_stores',query});
-      if(token!==this._storeSearchToken)return;
+      const context=this._receiptSearchContext;
+      const data=await this._hass.callWS({type:'improved_shopping_list_dev/catalog/search_stores',query,...(context?.store?{store:context.store}:{})});
+      if(token!==this._storeSearchToken||!root.querySelector('dialog').open)return;
       const nodes=[];let count=0;
       for(const group of data.results??[]){
         nodes.push(element('h3','',group.store_name));
@@ -1943,6 +1947,14 @@ class ImprovedShoppingCatalog extends HTMLElement {
       }
       results.replaceChildren(...nodes);
       status.textContent=count?'Elige la ficha correcta y pulsa «Usar»; se recuperan sus datos como si pegaras la URL.':'No se han encontrado fichas para «'+query+'». Prueba con otro nombre.';
+      if(automatic&&query===(root.querySelector('#product-form [name="name"]')?.value??'').trim()&&!this._commercialReferences.length&&!root.querySelector('#product-link-value').value){
+        const selected=receiptSearchChoice(context,data.results??[]);
+        if(selected){
+          root.querySelector('#product-link-value').value=selected.url;
+          status.textContent='Coinciden la descripción y el precio del ticket. Recuperando '+selected.name+'; revisa la ficha antes de guardar.';
+          root.querySelector('#retrieve-product-data').click();
+        }else if(count){status.textContent='Revisa las opciones y pulsa «Usar». Se compara el precio por unidad o envase del ticket; si hay dudas, la elección es manual.';}
+      }
     }catch(error){if(token===this._storeSearchToken){status.textContent=error?.message??'No se ha podido buscar en las tiendas.';status.dataset.error='true';}}
     finally{if(token===this._storeSearchToken)button.disabled=false;}
   }
@@ -1953,6 +1965,7 @@ class ImprovedShoppingCatalog extends HTMLElement {
     const root = this.shadowRoot;
     const form = root.querySelector("form");
     this._listOrigin = listOrigin;
+    this._receiptSearchContext=null;
     this._optionGeneration=(this._optionGeneration||0)+1;
     this._stopCodeCapture();
     this._scanNotice = null;

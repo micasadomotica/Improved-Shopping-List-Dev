@@ -23,6 +23,7 @@ from .quantity_values import purchase_defaults
 from .product_references import content, format_observation, reference_key, matching_reference, inferred_content
 from .receipt_quantities import purchase_quantity, price_from_option, estimated_quantity, weight_format, weight_purchase, receipt_catalog_price, lookup_paused, measure_price, stock_quantity
 from .receipt_estimates import ReceiptEstimates, estimate_key
+from .receipt_documents import ReceiptDocuments
 
 
 def converted_quantity(line, unit):
@@ -47,10 +48,11 @@ class ReceiptManager(ReceiptShopping):
         self._drafts = {}
         self._parse_lock = asyncio.Lock()
         self._quantity_cache=ReceiptEstimates(hass)
+        self.documents = ReceiptDocuments(hass)
 
     @property
     def snapshot(self):
-        return {"receipts":sorted(deepcopy(list(self.stock.receipts["history"].values())),
+        return {"receipts":sorted([{**deepcopy(receipt), "has_pdf": self.documents.has(receipt)} for receipt in self.stock.receipts["history"].values()],
             key=lambda receipt:receipt["purchased_at"], reverse=True),
             "ticket_accounts":{store:bool(account.status("").get("connected") and getattr(self,"settings",None) and self.settings.snapshot.get("stores",{}).get(store,{}).get("enabled")) for store,account in self.ticket_accounts.accounts.items()} if getattr(self,"ticket_accounts",None) else {},
             "shops":deepcopy(getattr(self,'settings',None).snapshot['purchase_detection'].get('shops',[])) if getattr(self,'settings',None) else [],
@@ -344,6 +346,7 @@ class ReceiptManager(ReceiptShopping):
             return await self._prepare_preview(receipt, owner, partial_original=saved)
         if not saved.get("summary_only"):
             receipt=deepcopy(saved)
+            receipt["has_pdf"] = self.documents.has(receipt)
             account=getattr(self,"lidl_account",None)
             warning=""
             if receipt.get("store")=="lidl" and receipt.get("account_key") and account and account.status(owner).get("connected"):
@@ -747,6 +750,7 @@ class ReceiptManager(ReceiptShopping):
             raise CatalogError("La fecha del PDF no coincide con la compra de Carrefour seleccionada.","receipt_purchase_mismatch")
         if account_reference:
             receipt["account_key"] = self._account_key(account_reference)
+        await self.documents.async_save(receipt, content)
         return await self._prepare_preview(receipt, owner)
 
     async def async_preview_carrefour_ticket(self, detail, reference, expected_total, owner):
@@ -775,6 +779,7 @@ class ReceiptManager(ReceiptShopping):
                 or (expected_total is not None and abs(receipt["total"]-expected_total)>.02)):
             raise CatalogError("El ticket del correo no coincide con la compra de Mercadona seleccionada.","receipt_purchase_mismatch")
         receipt["account_key"] = self._account_key(reference, "mercadona")
+        await self.documents.async_save(receipt, content)
         return await self._prepare_preview(receipt, owner)
 
     async def async_preview_lidl_ticket(self, detail, reference, expected_total, expected_date, owner):
@@ -786,6 +791,7 @@ class ReceiptManager(ReceiptShopping):
         return await self._prepare_preview(receipt, owner)
 
     async def _prepare_preview(self, receipt, owner, *, partial_original=None):
+        receipt["has_pdf"] = self.documents.has(receipt)
         # Contents describe one scanned/sold EAN, never the number purchased.
         # Re-read multipacks before using a parser's simple weight match.
         for line in receipt["lines"]:

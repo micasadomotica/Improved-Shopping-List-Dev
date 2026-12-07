@@ -59,6 +59,8 @@ def ws_attention_subscribe(hass, connection, msg):
 
 @callback
 def async_register_commands(hass: HomeAssistant) -> None:
+    websocket_api.async_register_command(hass, ws_panel_version)
+    websocket_api.async_register_command(hass, ws_receipt_pdf)
     """Register once; commands check that the config entry is still loaded."""
     register_meal_commands(hass)
     from .dia_websocket import register as register_dia
@@ -197,6 +199,29 @@ async def ws_quantities_adjust(hass, connection, msg):
 def ws_stock_get(hass, connection, msg):
     if _catalog(hass, connection, msg):
         connection.send_result(msg["id"], hass.data[DOMAIN]["stock"].snapshot)
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/panel_version"})
+@callback
+def ws_panel_version(hass, connection, msg):
+    from .const import VERSION
+    connection.send_result(msg["id"], {"version": VERSION})
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/receipts/pdf",
+    vol.Optional("receipt_id"): str, vol.Optional("token"): str})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_receipt_pdf(hass, connection, msg):
+    async def read(manager, owner):
+        if msg.get("token"):
+            receipt = manager._draft(msg["token"], owner)["receipt"]
+        else:
+            receipt = manager.stock.receipts["history"].get(msg.get("receipt_id"))
+        if not receipt:
+            raise CatalogError("El ticket ya no está disponible.")
+        return await manager.documents.async_get(receipt)
+    await _receipt_operation(hass, connection, msg, read)
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/receipts/get"})
@@ -528,7 +553,7 @@ async def ws_option_retrieve(hass, connection, msg):
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/catalog/search_stores",
-    vol.Required("query"):vol.All(str,vol.Length(min=1,max=200))})
+    vol.Required("query"):vol.All(str,vol.Length(min=1,max=200)), vol.Optional("store"): str})
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_store_search(hass, connection, msg):
@@ -537,7 +562,7 @@ async def ws_store_search(hass, connection, msg):
     from .store_search import StoreSearch, StoreSearchError
     search = hass.data[DOMAIN].setdefault("store_search", StoreSearch(hass))
     try:
-        result = await search.async_search(msg["query"])
+        result = await search.async_search(msg["query"], msg.get("store"))
     except StoreSearchError as err:
         connection.send_error(msg["id"], "store_search_error", str(err))
         return

@@ -62,6 +62,16 @@ def test_query_is_bounded():
             clean_query(value)
 
 
+async def test_receipt_search_is_scoped_to_its_store(hass):
+    search = _search(hass, {"lidl":{"enabled":True}, "consum":{"enabled":True}})
+    search._search_store = AsyncMock(return_value={"store":"mercadona", "candidates":[]})
+    result = await search.async_search("salsa salmon", "mercadona")
+    search._search_store.assert_awaited_once_with("mercadona", "salsa salmon")
+    assert result["browser"] == []
+    result = await search.async_search("salsa salmon", "lidl")
+    assert result["results"] == [] and result["browser"][0]["store"] == "lidl"
+
+
 def _search(hass, stores):
     hass.data[DOMAIN] = {"settings": SimpleNamespace(snapshot={"stores": stores})}
     return StoreSearch(hass)
@@ -111,7 +121,7 @@ async def test_websocket_search_is_admin_only(hass, hass_ws_client, hass_read_on
     await client.send_json({"id": 1, "type": f"{DOMAIN}/catalog/search_stores", "query": "pan"})
     response = await client.receive_json()
     assert response["success"] and response["result"]["query"] == "pan"
-    search.assert_awaited_once_with("pan")
+    search.assert_awaited_once_with("pan", None)
     token = await hass.auth.async_create_refresh_token(hass_read_only_user, client_id="http://test.local")
     reader = await hass_ws_client(hass, hass.auth.async_create_access_token(token))
     await reader.send_json({"id": 2, "type": f"{DOMAIN}/catalog/search_stores", "query": "pan"})

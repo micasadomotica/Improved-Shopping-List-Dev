@@ -1,5 +1,6 @@
 const priceValue=value=>value==null||value===''?'':Number(Number(value).toFixed(2));
 import { ListSettingsSession } from "./list-settings-client.js?v=0.90.6";
+import { receiptPdfButton } from "./receipt-pdf.js?v=0.90.6";
 import { installDialogCloseButtons } from "./dialog-controls.js?v=0.90.6";
 import { productNameKey } from "./product-names.js?v=0.90.6";
 import { referenceFor, suggestedContent, referenceContentControls, validReferenceContent, validReferenceFormat, weightFormat, receiptCatalogPrice, barcodeIdentity, recoveredStockQuantity } from "./reference-formats.js?v=0.90.6";
@@ -173,6 +174,7 @@ class ImprovedShoppingPurchases extends HTMLElement {
     this._listReview=null;this._confirmationUpdatePrices=undefined;this._notice='';
     const root=this.shadowRoot,{receipt,products}=this._draft;
     root.querySelector('#review-summary').replaceChildren(node('strong','',receipt.store_name+(receipt.provisional_store?' · Provisional':receipt.zone_candidates?.length>1&&receipt.needs_details?' · Tiendas por confirmar':'')+(receipt.document_type==='invoice'?' · Factura':'')),node('span','',documentDate(receipt)),node('strong','',money(receipt.total)));
+    root.querySelector('#review-summary').append(receiptPdfButton(this._hass,{token:this._draft.token},receipt.has_pdf));
     const people=root.querySelector('#review-shoppers');people.replaceChildren(...[...new Set([...(this._session.persons??[]),...(receipt.shoppers??[])])].map(person=>{const option=new Option(this._hass.states[person]?.attributes?.friendly_name??person,person);option.selected=(receipt.shoppers??[]).includes(person);return option;}));people.size=Math.min(4,Math.max(2,people.options.length));
     const confirmed=root.querySelector('#review-confirmed-summary');confirmed.hidden=!this._draft.confirmed_count;confirmed.textContent=this._draft.confirmed_count+' líneas ya confirmadas. Solo se aplicarán las pendientes que revises ahora. El importe mostrado es el total del ticket.';
     this._step=this._draft.reprocess?2:0;
@@ -620,7 +622,7 @@ class ImprovedShoppingPurchases extends HTMLElement {
     if(this._busy)return;this._errorMessage('');this._setBusy(true);
     try{
       if(!this.createProduct)throw new Error('No se ha podido abrir la ficha del producto.');
-      const product=await this.createProduct(edit.line.description);if(!product||!this._draft)return;
+      const product=await this.createProduct(edit.line.description,{store:this._draft.receipt.store,line:structuredClone(edit.line)});if(!product||!this._draft)return;
       const options=await this._hass.callWS({type:'improved_shopping_list_dev/receipts/options',token:this._draft.token});this._updateOptions(options);
       if(this._chooseProduct(edit,this._draft.products.find(p=>p.id===product.id))){edit.search=product.name;}
       this._renderStep();
@@ -814,6 +816,7 @@ class ImprovedShoppingPurchases extends HTMLElement {
   _openPurchaseDetail(receipt){
     const root=this.shadowRoot;
     root.querySelector('#purchase-detail-info').replaceChildren(this._storeImage(receipt.store,receipt.store_name),node('strong','',receipt.store_name),node('span','muted',documentDate(receipt)),node('strong','total',money(receipt.total)));
+    root.querySelector('#purchase-detail-info').append(receiptPdfButton(this._hass,{receipt_id:receipt.id},receipt.has_pdf));
     const container=root.querySelector('#purchase-detail-lines');container.replaceChildren();
     this._renderListStatus(container,receipt);
     for(const line of receipt.lines){

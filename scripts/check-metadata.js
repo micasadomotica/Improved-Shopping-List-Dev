@@ -11,6 +11,7 @@ const english = await read(`${base}translations/en.json`);
 const hacs = await read("hacs.json");
 assert.equal(manifest.domain, "improved_shopping_list_dev");
 assert.equal(manifest.version, pkg.version);
+assert.ok((await readFile(`${base}frontend/panel-version.js`, "utf8")).includes(`PANEL_VERSION = '${pkg.version}'`), 'Update the cached-panel version with each release');
 assert.match(await readFile(`${base}const.py`, "utf8"), new RegExp(`VERSION = "${pkg.version.replaceAll(".", "\\.")}"`));
 assert.match(await readFile(`${base}frontend/panel.js`, "utf8"), new RegExp(`todo-client.js\\?v=${pkg.version.replaceAll(".", "\\.")}`));
 assert.equal(hacs.homeassistant, "2026.10.0");

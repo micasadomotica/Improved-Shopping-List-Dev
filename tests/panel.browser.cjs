@@ -121,6 +121,7 @@ const hass={
     return ()=>listeners.delete(listener);
   }},
   callWS:async(msg)=>{
+    if(msg.type==='improved_shopping_list_dev/panel_version')return {version:'0.90.6'};
     (window.wsRequests??=[]).push(msg.type);
     if(msg.type.startsWith('improved_shopping_list_dev/routines/')){
       if(window.failRoutine)throw new Error('No se ha podido guardar la rutina');
@@ -3790,6 +3791,61 @@ async function checkAttentionIndicators(browser,url,errors){
   await context.close();
 }
 
+async function checkPendingTicketFeatures(browser,url,errors){
+  const page=await browser.newPage();page.on('pageerror',error=>errors.push(error.message));await page.goto(url);
+  await page.waitForFunction(()=>window.testPanel?._versionNotice);
+  await page.evaluate(async()=>{
+    const panel=window.testPanel,original=panel._hass.callWS;window.featureCalls=[];window.searchMode='unique';
+    panel._hass.callWS=async message=>{
+      window.featureCalls.push(message);
+      if(message.type.endsWith('/panel_version'))return {version:'0.91.0'};
+      if(message.type.endsWith('/catalog/search_stores')){
+        const candidate={name:'Trozos de salmón en salsa perro adulto',url:'https://tienda.mercadona.es/product/1',reference_id:'1',price:1.5,search_complete:true};
+        const result={results:[{store:'mercadona',store_name:'Mercadona',candidates:window.searchMode==='multiple'?[candidate,{...candidate,url:'https://tienda.mercadona.es/product/2',reference_id:'2'}]:[candidate]}],browser:[]};
+        if(window.searchMode==='delayed')await new Promise(resolve=>window.releaseSearch=resolve);
+        return result;
+      }
+      if(message.type.endsWith('/catalog/retrieve_option'))return {store:'mercadona',reference_id:message.url.split('/').pop(),url:message.url,name:'Salmón en salsa para perro',sale_mode:'package',unit_price:1.5,currency:'EUR',checked_at:Date.now()/1000};
+      if(message.type.endsWith('/mercadona_account/status'))return {connected:true,mail:{connected:true,username:'tickets@example.test',tickets:2},options:{}};
+      if(message.type.endsWith('/mercadona_account/recover_documents'))return {connected:true,mail:{connected:true,username:'tickets@example.test',tickets:2},documents:{downloaded:1,existing:1,missing:0}};
+      if(message.type.endsWith('/receipts/pdf'))return {pdf:btoa('%PDF-1.4 synthetic')};
+      return original(message);
+    };
+    await panel._versionNotice.check();
+  });
+  const banner=page.locator('#panel-version-notice');await banner.waitFor({state:'visible'});assert.match(await banner.textContent(),/0.90.6.*0.91.0/);
+  page.once('dialog',dialog=>dialog.dismiss());await banner.getByRole('button',{name:'Recargar panel'}).click();assert.equal(await page.evaluate(()=>Boolean(window.testPanel)),true);
+  const open=()=>page.evaluate(()=>{void window.testPanel._createReceiptProduct('SALSA SALMO GOSSOS',{store:'mercadona',line:{description:'SALSA SALMO GOSSOS',count:2,unit_price:1.5,amount:3}});});
+  const close=async()=>{await page.locator('isl-dev-catalog').locator('dialog').first().evaluate(dialog=>dialog.close());await page.waitForFunction(()=>!window.testPanel.shadowRoot.querySelector('isl-dev-catalog')._receiptCreate);};
+  await open();const catalog=page.locator('isl-dev-catalog');await catalog.locator('#product-additional').waitFor({state:'visible'});
+  await page.waitForFunction(()=>window.featureCalls.some(m=>m.type.includes('/catalog/')&&m.type!=='improved_shopping_list_dev/catalog/search_stores'&&m.url?.includes('/product/1')));
+  assert.equal(await page.evaluate(()=>window.featureCalls.find(m=>m.type.endsWith('/catalog/search_stores')).store),'mercadona');
+  assert.equal(await page.evaluate(()=>window.featureCalls.some(m=>m.type.endsWith('/catalog/save'))),false);
+  await page.waitForFunction(()=>window.testPanel.shadowRoot.querySelector('isl-dev-catalog')._commercialReferences[0]?.last_price?.price===1.5);
+  await close();
+  await page.evaluate(()=>{window.searchMode='multiple';window.featureCalls=[];});await open();await catalog.locator('.search-candidate').nth(1).waitFor();
+  assert.equal(await catalog.locator('.search-candidate button').count(),2);
+  assert.equal(await page.evaluate(()=>window.featureCalls.some(m=>m.url)),false);
+  await catalog.locator('.search-candidate button').nth(1).click();await page.waitForFunction(()=>window.featureCalls.some(m=>m.url?.includes('/product/2')));
+  await close();
+  await page.evaluate(()=>{window.searchMode='delayed';window.featureCalls=[];});await open();await page.waitForFunction(()=>window.releaseSearch);
+  await close();await page.evaluate(()=>window.releaseSearch());
+  assert.equal(await page.evaluate(()=>window.featureCalls.some(m=>m.url)),false);
+  await page.evaluate(async()=>{
+    const {MercadonaAccountPanel}=await import('/mercadona-account.js?v=0.90.6');
+    const account=new MercadonaAccountPanel();document.body.append(account);account.hass=window.testPanel._hass;await account.activate();
+  });
+  const account=page.locator('isl-dev-mercadona-account');await account.getByRole('button',{name:'Recuperar PDF antiguos del correo'}).click();
+  await account.locator('#status-note').filter({hasText:'PDF recuperados: 1. Ya guardados: 1. No encontrados: 0.'}).waitFor();
+  await page.evaluate(async()=>{const {receiptPdfButton}=await import('/receipt-pdf.js?v=0.90.6');document.body.append(receiptPdfButton(window.testPanel._hass,{receipt_id:'synthetic'},true));});
+  const popupPromise=page.waitForEvent('popup');await page.getByRole('button',{name:'Ver ticket PDF',exact:true}).click();const popup=await popupPromise;
+  await page.waitForFunction(()=>window.featureCalls.some(m=>m.type.endsWith('/receipts/pdf')&&m.receipt_id==='synthetic'));
+  await popup.waitForURL(/blob:/);await popup.close();
+  await page.setViewportSize({width:360,height:800});assert.ok(await banner.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await page.screenshot({path:'test-results/pending-ticket-features.png',fullPage:true});
+  await page.close();
+}
+
 async function main() {
   await fs.mkdir("test-results", { recursive: true });
   const server = http.createServer(async (req, res) => {
@@ -3805,6 +3861,7 @@ async function main() {
       return;
     }
     if (pathname === "/") { res.setHeader("content-type", "text/html; charset=utf-8"); res.end(html); return; }
+    if(['/panel-version.js','/receipt-pdf.js','/receipt-product-search.js','/mercadona-account.js'].includes(pathname)){res.setHeader('content-type','text/javascript; charset=utf-8');res.end(await fs.readFile(path.join(root,pathname.slice(1))));return;}
     if (pathname === '/catalog-sources.js') {res.setHeader('content-type','text/javascript; charset=utf-8');res.end(await fs.readFile(path.join(root,'catalog-sources.js')));return;}
     if (!["/receipt-confirmation.js", "/meal-routines.js", "/meal-consumption.js", "/replenishment-editor.js", "/pending-information-refresh.js", "/masymas.png", "/bm.png", "/stock-panel.js", "/product-display.js", "/reference-formats.js", "/zone-map.js", "/vendor/leaflet/leaflet.js", "/vendor/leaflet/leaflet.css", "/vendor/leaflet/images/layers.png", "/vendor/leaflet/images/layers-2x.png", "/lidl-account.js", "/toggle-styles.js", "/shopping-places.js", "/dia-prices-settings.js", "/dia-account.js", "/analytics-panel.js", "/analytics-insights.js", "/alcampo-settings.js", "/carrefour-account.js", "/notification-settings.js", "/recipe-editor.js", "/quantity-client.js", "/panel.js", "/purchases-panel.js", "/stock-client.js", "/dialog-controls.js", "/todo-client.js", "/catalog-panel.js", "/catalog-client.js", "/category-panel.js", "/icon-picker.js", "/list-settings-client.js", "/settings-panel.js", "/readers-client.js", "/readers-panel.js", "/product-matching.js", "/product-names.js", "/logs-panel.js", "/logo.png", "/mercadona.png", "/consum.jpg", "/lasirena.jpg", "/eroski.svg", "/dia.png"].includes(pathname)) { res.writeHead(404).end(); return; }
     res.setHeader("content-type", pathname.endsWith(".css") ? "text/css; charset=utf-8" : pathname.endsWith(".svg") ? "image/svg+xml" : pathname.endsWith(".png") ? "image/png" : pathname.endsWith(".jpg") ? "image/jpeg" : "text/javascript; charset=utf-8");
@@ -3814,6 +3871,7 @@ async function main() {
   let browser;
   try {
     browser = await chromium.launch({ headless: true, channel: process.env.PLAYWRIGHT_CHANNEL || undefined });
+    if(process.argv.includes('--pending-tickets-only')){const errors=[];await checkPendingTicketFeatures(browser,`http://127.0.0.1:${server.address().port}`,errors);assert.deepEqual(errors,[]);console.log('Version notice, receipt search, private PDF and historical recovery passed.');return;}
     if(process.argv.includes('--receipt-missing-stock-only')){const errors=[];await checkReceiptMissingStock(browser,`http://127.0.0.1:${server.address().port}`,errors);assert.deepEqual(errors,[]);console.log('Missing receipt stock review passed.');return;}
     if(process.argv.includes('--receipt-list-only')){const errors=[];await checkReceiptListReview(browser,`http://127.0.0.1:${server.address().port}`,errors);assert.deepEqual(errors,[]);console.log('Receipt List review and per-store confirmation passed.');return;}
     if(process.argv.includes('--receipt-formats-only')){const errors=[];await checkReceiptPackageFormats(browser,`http://127.0.0.1:${server.address().port}`,errors);assert.deepEqual(errors,[]);console.log('Receipt formats passed.');return;}
@@ -3873,6 +3931,7 @@ async function main() {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     const url = `http://127.0.0.1:${server.address().port}`;
+    await checkPendingTicketFeatures(browser,url,errors);
     await page.goto(url);
     await page.locator("#pending").getByText("Cacao", { exact: true }).waitFor();
     await page.locator(".brand-logo").evaluate(image => image.decode());

@@ -11,7 +11,7 @@ MESSAGES = {"login": "tienda online conectada", "online_disconnect": "tienda onl
     "online_diagnostic": "estructura de pedidos online consultada", "mail_connect": "ticket digital conectado",
     "mail_disconnect": "ticket digital desconectado", "disconnect": "cuenta desconectada", "options": "opciones guardadas",
     "purchases": "tickets digitales consultados", "sync_history": "historial incorporado", "preview": "ticket preparado para revisar",
-    "preview_saved": "ticket preparado para revisar"}
+    "preview_saved": "ticket preparado para revisar", "recover_documents": "recuperación de PDF antiguos completada"}
 
 
 async def _operation(hass, connection, msg, action):
@@ -37,6 +37,7 @@ async def _operation(hass, connection, msg, action):
         elif action == "options": result = await manager.async_options(owner, msg["options"])
         elif action == "purchases": result = await manager.async_purchases(owner)
         elif action == "sync_history": result = await manager.async_sync_history(owner)
+        elif action == "recover_documents": result = {**manager.status(owner), "documents": await manager.async_recover_documents(owner)}
         elif action == "preview": result = await manager.async_preview(owner, msg["purchase_id"])
         else: result = await manager.async_preview_saved(owner, msg["receipt_id"])
         if action in ("preview", "preview_saved"):
@@ -79,6 +80,7 @@ COMMANDS = (
     _command("options", {vol.Required("options"): dict}),
     _command("purchases"),
     _command("sync_history"),
+    _command("recover_documents"),
     _command("preview", {vol.Required("purchase_id"): vol.All(str, vol.Length(min=1, max=128))}),
     _command("preview_saved", {vol.Required("receipt_id"): vol.All(str, vol.Length(min=1, max=256))}),
 )

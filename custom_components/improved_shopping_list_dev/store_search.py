@@ -1,7 +1,7 @@
-"""Manual name search in store catalogs, to propose product links for review.
+"""Name search in store catalogs, to propose product links for review.
 
-Only an explicit user action runs a search. Results are suggestions: nothing is
-linked until the user picks one and its data is retrieved as for a pasted URL.
+Creating a product from a receipt also searches its store. The panel may retrieve
+a unique description/price match; the user must still save the product.
 Stores whose search is protected against automated access are offered as a
 link that opens the store's own search in the user's browser instead.
 """
@@ -21,7 +21,7 @@ from .store_availability import AVAILABLE_STORES
 from .store_links import STORES, normalize_link
 from .store_location import mercadona_location
 
-MAX_RESULTS = 5
+MAX_RESULTS = 10
 MAX_BYTES = 2 * 1024 * 1024
 MIN_INTERVAL = 3
 # Public anonymous search used by tienda.mercadona.es itself.
@@ -88,6 +88,7 @@ def mercadona_candidates(data):
         reference, reference_unit = _money(price.get("reference_price")), _text(price.get("reference_format"), 10)
         share = _https(hit.get("share_url"))
         result.append({"reference_id": link["id"], "url": share if share.startswith(link["url"]) else link["url"],
+            "search_complete": type(data.get("nbHits")) is int and data["nbHits"] <= len(hits),
             "name": _text(hit.get("display_name")), "brand": _text(hit.get("brand"), 80),
             "format": " · ".join(part for part in (packaging, size_text) if part),
             "price": _money(price.get("unit_price")), "measure": f"{_number(reference)} €/{reference_unit}" if reference and reference_unit else "",
@@ -125,6 +126,7 @@ def consum_candidates(store, data):
         unit = _text(price_data.get("unitPriceUnitType"), 20) if unit_price else ""
         name, description = _text(info.get("name")), _text(info.get("description"))
         result.append({"reference_id": link["id"], "url": link["url"], "name": name,
+            "search_complete": False,
             "brand": _text((info.get("brand") or {}).get("name") if isinstance(info.get("brand"), dict) else "", 80),
             "format": description[len(name):].strip(" -·") if description.startswith(name) else "",
             "price": price, "measure": f"{_number(unit_price)} €/{unit}" if unit_price and unit else "",
@@ -204,8 +206,13 @@ class StoreSearch:
                 message = str(err) if isinstance(err, StoreSearchError) else f"No se ha podido conectar con {STORES[store]}."
                 return {"store": store, "store_name": STORES[store], "candidates": [], "error": message}
 
-    async def async_search(self, query):
+    async def async_search(self, query, store=None):
         query = clean_query(query)
         searchable, browser = self.stores()
+        if store is not None:
+            if store not in STORES:
+                raise StoreSearchError("La tienda del ticket no es válida.")
+            searchable = [store] if store in SEARCHABLE else []
+            browser = [store] if store in BROWSER_SEARCH else []
         results = await asyncio.gather(*(self._search_store(store, query) for store in searchable))
         return {"query": query, "results": list(results), "browser": self.browser_links(browser, query)}

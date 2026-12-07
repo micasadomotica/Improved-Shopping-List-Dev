@@ -17,6 +17,7 @@ from custom_components.improved_shopping_list_dev.mercadona_account import Merca
 from custom_components.improved_shopping_list_dev.mercadona_mail import MercadonaMailbox, _pdf_parts, imap_date, valid_folder, valid_host
 from custom_components.improved_shopping_list_dev.mercadona_online import MercadonaOnlineError, auth_fields, order_page, shape
 from custom_components.improved_shopping_list_dev.receipts import ReceiptManager
+from custom_components.improved_shopping_list_dev.receipt_documents import ReceiptDocuments
 
 
 def receipt(identity="9999-999-100001", total=9.43, hours=2):
@@ -29,7 +30,8 @@ def receipt(identity="9999-999-100001", total=9.43, hours=2):
 async def account(hass):
     receipts = SimpleNamespace(_account_key=ReceiptManager._account_key, async_import_account_purchases=AsyncMock(return_value=1),
         async_preview_mercadona_pdf=AsyncMock(return_value={"token": "draft"}), account_ticket_available=Mock(return_value=False),
-        async_archive_account_ticket=AsyncMock(), discard=Mock(), stock=SimpleNamespace(receipts={"history": {}}))
+        async_archive_account_ticket=AsyncMock(), discard=Mock(), stock=SimpleNamespace(receipts={"history": {}}, _notify=Mock()),
+        documents=ReceiptDocuments(hass), _purchase_day=ReceiptManager._purchase_day)
     manager = MercadonaAccount(hass, receipts, SimpleNamespace(record=Mock()))
     await manager.async_load()
     manager.settings = SimpleNamespace(snapshot={"price_update_time": "00:00"})
@@ -147,6 +149,31 @@ async def test_mail_connect_validates_provider_fields(account):
     assert (await account._credentials_store.async_load())["password"] == "pass word"
     await account.async_mail_connect("owner", "other", "a@example.test", "", "imap.example.test", 1993, "Tickets")
     assert (await account._credentials_store.async_load())["password"] == "pass word"
+
+
+async def test_backfill_seen_mail_only_links_matching_originals(account, monkeypatch):
+    from copy import deepcopy
+    rows = [receipt(identity="ONE"), receipt(identity="WRONG-TOTAL"), receipt(identity="WRONG-DAY"), receipt(identity="GONE")]
+    for index, row in enumerate(rows):
+        row.update(id=str(index), account_key=ReceiptManager._account_key("ticket:"+row["identity"], "mercadona"),
+            lines=[{"confirmed": True, "replenished": True}], list_actions=[{"applied": True}])
+    history = {row["id"]: row for row in rows}
+    account.receipts.stock.receipts["history"] = deepcopy(history)
+    pdfs = [b"%PDF-one", b"%PDF-total", b"%PDF-day", b"%PDF-unrelated"]
+    parsed = [receipt(identity="ONE"), receipt(identity="WRONG-TOTAL", total=9.44), receipt(identity="WRONG-DAY", hours=72), receipt(identity="UNRELATED")]
+    mailbox = FakeMailbox({"10": pdfs})
+    account._mailbox = lambda mail=None: mailbox
+    await account.async_mail_connect("owner", "gmail", "tickets@example.test", "secret")
+    account._session["mail_seen"] = {"validity": "7", "uids": ["10"]}
+    monkeypatch.setattr(module, "_parse_pdfs", lambda contents: list(enumerate(deepcopy(parsed))))
+    result = await account.async_recover_documents("owner")
+    assert result == {"downloaded": 1, "existing": 0, "missing": 3}
+    assert (await account.receipts.documents.async_get(rows[0]))["pdf"]
+    assert account.receipts.stock.receipts["history"] == history
+    account.receipts.async_import_account_purchases.assert_not_awaited()
+    account.receipts.async_archive_account_ticket.assert_not_awaited()
+    assert account._session["mail_seen"] == {"validity": "7", "uids": ["10"]}
+    assert await account.async_recover_documents("owner") == {"downloaded": 0, "existing": 1, "missing": 3}
 
 
 def test_online_helpers_keep_only_tokens_and_structure():
@@ -320,7 +347,7 @@ async def test_receipt_manager_checks_mercadona_mail_ticket_identity(hass):
     manager._prepare_preview = AsyncMock(side_effect=lambda receipt, owner: {"receipt": receipt})
     parsed = receipt()
     manager.hass = SimpleNamespace(async_add_executor_job=AsyncMock(return_value=dict(parsed)))
-    result = await manager.async_preview_mercadona_pdf(b"%PDF", "ticket:9999-999-100001", 9.43, "owner")
+    result = await manager.async_preview_mercadona_pdf(b"%PDF-test", "ticket:9999-999-100001", 9.43, "owner")
     assert result["receipt"]["account_key"] == ReceiptManager._account_key("ticket:9999-999-100001", "mercadona")
     for reference, total in (("ticket:other", 9.43), ("ticket:9999-999-100001", 5.0)):
         manager.hass = SimpleNamespace(async_add_executor_job=AsyncMock(return_value=dict(parsed)))

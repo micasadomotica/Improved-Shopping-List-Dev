@@ -1,3 +1,10 @@
+# Pendiente de publicar
+
+- Aviso cuando la versión del panel cargado difiere de la instalada en Home Assistant, con «Recargar panel» y confirmación para evitar perder una edición.
+- Los PDF subidos y los tickets digitales de Mercadona se conservan en el almacenamiento privado de Home Assistant. «Ver ticket PDF» permite abrir el original desde la revisión y el detalle de la compra, mediante una conexión autenticada de administrador.
+- «Recuperar PDF antiguos del correo», en la cuenta de Ticket digital de Mercadona, busca también en mensajes ya procesados. Enlaza los originales con compras existentes comprobando identidad, fecha e importe, sin modificar Stock, Lista ni confirmaciones. Informa de los recuperados, existentes y no encontrados.
+- Crear un producto desde un ticket abre Alternativas y busca su descripción en la tienda del ticket. Una coincidencia única de descripción y precio por unidad/envase recupera la ficha automáticamente. Precios empatados, pesos, descripciones ambiguas o resultados incompletos mantienen la elección «Usar». El producto sigue requiriendo «Guardar producto».
+
 # 0.90.6 — Modos del lector y colores del resultado
 
 - Nueva acción de lector «Añadir al catálogo»: un código nuevo con nombre en Open Food Facts o en el diccionario comunitario se crea como producto con ese código; si no hay datos o ya existe un producto con ese nombre, queda en Productos escaneados. Los productos ya conocidos se indican como «Ya está en el catálogo».
