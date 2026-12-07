@@ -6427,6 +6427,7 @@ async function main() {
     await detectedPage.locator('isl-dev-settings').getByRole('button',{name:'Tiendas',exact:true}).click();
     for(const [store,name] of [['carrefour','Carrefour'],['alcampo','Alcampo'],['mercadona','Mercadona'],['consum','Consum'],['lasirena','La Sirena'],['eroski','Eroski'],['dia','DIA']]){
       await detectedPage.getByRole('button',{name:'Ajustes de '+name,exact:true}).click();
+      if(store==='dia')await detectedPage.getByRole('button',{name:'Cuenta de DIA',exact:true}).click();
       const section=detectedPage.locator('.zone-settings[data-store="'+store+'"]');
       await section.getByRole('listbox',{name:'Zonas de '+store,exact:true}).selectOption(store==='carrefour'?['zone.market','zone.market_2']:['zone.market']);
       await section.getByRole('button',{name:'Guardar zonas',exact:true}).click();
