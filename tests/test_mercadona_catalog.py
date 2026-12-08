@@ -19,7 +19,7 @@ from custom_components.improved_shopping_list_dev.store_links import normalize_l
 EAN='8430543025611'
 OTHER='8410199023094'
 WEB='https://tienda.mercadona.es/product/69938'
-API='https://tienda.mercadona.es/api/products/69938/?lang=es&wh=mad1'
+API='https://tienda.mercadona.es/api/products/69938/?lang=ca&wh=mad1'
 
 
 @pytest.mark.parametrize(('identifier','ean','name','quantity','price'),[
@@ -30,7 +30,7 @@ async def test_dotted_product_ids_keep_exact_identity_and_save(hass,aioclient_mo
     url=f'https://tienda.mercadona.es/product/{identifier}/pan'
     data=payload();data.update(id=identifier,ean=ean,display_name=name)
     data['price_instructions'].update(unit_size=quantity,unit_price=str(price))
-    aioclient_mock.get(f'https://tienda.mercadona.es/api/products/{identifier}/?lang=es&wh=mad1',json=data)
+    aioclient_mock.get(f'https://tienda.mercadona.es/api/products/{identifier}/?lang=ca&wh=mad1',json=data)
     assert normalize_link('mercadona',identifier)['id']==identifier
     lookup=OptionLookup(hass);monkeypatch.setattr(lookup,'_before_request',AsyncMock())
     try:
@@ -62,7 +62,7 @@ async def test_manual_lookup_cache_is_scoped_to_the_configured_warehouse(hass,ai
     hass.data[DOMAIN]={'settings':SimpleNamespace(snapshot={'stores':{'mercadona':location}})}
     first=payload();second=payload();second['price_instructions']['unit_price']='1.60'
     for warehouse,data in [('test-a',first),('test-b',second)]:
-        aioclient_mock.get(f'https://tienda.mercadona.es/api/products/69938/?lang=es&wh={warehouse}',json=data)
+        aioclient_mock.get(f'https://tienda.mercadona.es/api/products/69938/?lang=ca&wh={warehouse}',json=data)
     lookup=OptionLookup(hass);monkeypatch.setattr(lookup,'_before_request',AsyncMock())
     try:
         assert (await lookup.retrieve(WEB))['price']==1.45
@@ -76,12 +76,42 @@ async def test_manual_lookup_cache_is_scoped_to_the_configured_warehouse(hass,ai
 async def test_manual_lookup_rejects_response_if_area_changes_during_request(hass,aioclient_mock,monkeypatch):
     location={'warehouse':'test-a'}
     hass.data[DOMAIN]={'settings':SimpleNamespace(snapshot={'stores':{'mercadona':location}})}
-    aioclient_mock.get('https://tienda.mercadona.es/api/products/69938/?lang=es&wh=test-a',json=payload())
+    aioclient_mock.get('https://tienda.mercadona.es/api/products/69938/?lang=ca&wh=test-a',json=payload())
     async def change_area():
         location['warehouse']='test-b'
     lookup=OptionLookup(hass);monkeypatch.setattr(lookup,'_before_request',change_area)
     try:
         with pytest.raises(PriceError,match='La zona de Mercadona ha cambiado'):
+            await lookup.retrieve(WEB)
+        assert not lookup._cache
+    finally:lookup.close()
+
+
+async def test_lookup_language_changes_response_and_cache(hass, aioclient_mock, monkeypatch):
+    account=SimpleNamespace(catalog_language='ca')
+    hass.data[DOMAIN]={'mercadona_account':account}
+    for language,name in [('ca','Llet semidesnatada'),('es','Leche semidesnatada')]:
+        data=payload();data['display_name']=name
+        aioclient_mock.get(f'https://tienda.mercadona.es/api/products/69938/?lang={language}&wh=mad1',json=data)
+    lookup=OptionLookup(hass);monkeypatch.setattr(lookup,'_before_request',AsyncMock())
+    try:
+        assert (await lookup.retrieve(WEB))['name']=='Llet semidesnatada'
+        account.catalog_language='es'
+        assert (await lookup.retrieve(WEB))['name']=='Leche semidesnatada'
+        account.catalog_language='ca'
+        assert (await lookup.retrieve(WEB))['name']=='Llet semidesnatada'
+        assert aioclient_mock.call_count==2
+    finally:lookup.close()
+
+
+async def test_lookup_discards_response_when_language_changes(hass, aioclient_mock, monkeypatch):
+    account=SimpleNamespace(catalog_language='ca')
+    hass.data[DOMAIN]={'mercadona_account':account}
+    aioclient_mock.get(API,json=payload())
+    async def change_language():account.catalog_language='es'
+    lookup=OptionLookup(hass);monkeypatch.setattr(lookup,'_before_request',change_language)
+    try:
+        with pytest.raises(PriceError,match='El idioma de Mercadona ha cambiado'):
             await lookup.retrieve(WEB)
         assert not lookup._cache
     finally:lookup.close()
@@ -180,7 +210,7 @@ def test_invalid_or_missing_code_still_rejects_manual_retrieval(code):
 @pytest.mark.parametrize('identifier',['3830','3858'])
 async def test_manual_fresh_lookup_persists_by_store_id_and_cannot_satisfy_an_ean(hass,aioclient_mock,monkeypatch,identifier):
     url=f'https://tienda.mercadona.es/product/{identifier}'
-    aioclient_mock.get(f'https://tienda.mercadona.es/api/products/{identifier}/?lang=es&wh=mad1',json=fresh_payload(identifier))
+    aioclient_mock.get(f'https://tienda.mercadona.es/api/products/{identifier}/?lang=ca&wh=mad1',json=fresh_payload(identifier))
     lookup=OptionLookup(hass);monkeypatch.setattr(lookup,'_before_request',AsyncMock())
     try:
         # Automatic EAN matching must reject a fresh response and a cached one.

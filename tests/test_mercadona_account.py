@@ -179,7 +179,7 @@ async def test_mail_connect_scans_once_imports_summaries_and_never_returns_passw
     assert restored.status("owner")["mail"]["tickets"] == 2 and restored._session["mail_seen"]["uids"] == ["10", "11", "12"]
     await account.async_mail_disconnect("owner")
     assert not account.status("owner")["connected"] and await account._credentials_store.async_load() == {}
-    assert account.status("owner")["options"] == {"history_enabled": False, "auto_ticket": False}
+    assert account.status("owner")["options"] == {"history_enabled": False, "auto_ticket": False, "catalog_language": "ca"}
 
 
 async def test_mail_connect_validates_provider_fields(account):
@@ -193,6 +193,36 @@ async def test_mail_connect_validates_provider_fields(account):
     assert (await account._credentials_store.async_load())["password"] == "pass word"
     await account.async_mail_connect("owner", "other", "a@example.test", "", "imap.example.test", 1993, "Tickets")
     assert (await account._credentials_store.async_load())["password"] == "pass word"
+
+
+async def test_catalog_language_defaults_to_catalan_and_persists_without_account(account, hass):
+    assert account.catalog_language == "ca"
+    assert not account.status("owner")["connected"]
+    status = await account.async_options("owner", {"catalog_language": "es"})
+    assert status["options"]["catalog_language"] == "es"
+    restored = MercadonaAccount(hass, account.receipts, account.activity)
+    await restored.async_load()
+    assert restored.catalog_language == "es"
+    # Old clients updating just the switches preserve the selected language.
+    await account.async_options("owner", {"history_enabled": False, "auto_ticket": False})
+    assert account.catalog_language == "es"
+    await account.async_mail_disconnect("owner")
+    assert account.catalog_language == "es"
+    for language in ("en", "", None, True, "ca/query"):
+        with pytest.raises(MercadonaAccountError):
+            await account.async_options("owner", {"catalog_language": language})
+    account.receipts.async_import_account_purchases.assert_not_awaited()
+
+
+async def test_invalid_stored_language_falls_back_and_failed_save_keeps_selection(account, hass, monkeypatch):
+    await account._options_store.async_save({"history_enabled": True, "catalog_language": "unknown"})
+    restored = MercadonaAccount(hass, account.receipts, account.activity)
+    await restored.async_load()
+    assert restored.catalog_language == "ca" and restored._options["history_enabled"]
+    monkeypatch.setattr(account._options_store, "async_save", AsyncMock(side_effect=OSError("disk")))
+    with pytest.raises(OSError):
+        await account.async_options("owner", {"catalog_language": "es"})
+    assert account.catalog_language == "ca"
 
 
 async def test_backfill_seen_mail_only_links_matching_originals(account, monkeypatch):

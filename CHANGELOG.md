@@ -1,3 +1,9 @@
+# 0.91.2 — Idioma de Mercadona y búsqueda por formato y precio
+
+- Selector de catalán o castellano en la cuenta de Mercadona, con catalán por defecto y aviso sobre el idioma de los tickets según la localidad. Se aplica al catálogo de búsqueda y a las fichas recuperadas, incluso sin conectar la cuenta; la caché distingue ambos idiomas.
+- Al crear productos desde tickets de Mercadona, la búsqueda separa marcas de formato como P6 y desarrolla «SEMI» como «semidesnatada» cuando la descripción indica leche. Compara el número de unidades del pack, el contenido declarado y el precio por envase. Mantiene «Usar» si hay empate, formato sin comprobar o resultados incompletos.
+- Las vinculaciones por descripción se conservan al cambiar de idioma y al reiniciar. La descripción original del ticket y las cantidades compradas se mantienen.
+
 # 0.91.1 — Recuperación de PDF al reconectar y precios del ticket
 
 - «Probar y conectar» del ticket digital de Mercadona recupera también los PDF que faltan de compras guardadas, aunque sus correos ya se hayan procesado. Si la recuperación falla después de validar el acceso, mantiene la conexión y muestra el aviso por separado.

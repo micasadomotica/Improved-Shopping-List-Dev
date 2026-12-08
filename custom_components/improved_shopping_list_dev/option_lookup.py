@@ -14,7 +14,7 @@ from .price_sources import PriceError, PriceSources, amount
 from .product_references import brand_name, content, gtin, inferred_content
 from .public_http import retry_seconds as public_retry_seconds
 from .store_links import HOSTS, normalize_link
-from .store_location import reference_location, mercadona_location
+from .store_location import reference_location, mercadona_location, mercadona_language
 from .receipt_quantities import measure_price
 
 
@@ -299,7 +299,7 @@ class OptionLookup:
         if not link["url"]:
             raise PriceError("Indica el enlace completo de la ficha del producto.")
         async with self._lock:
-            cache_key=(store,link["id"],mercadona_location(self.hass)["warehouse"]) if store=="mercadona" else (store,link["id"])
+            cache_key=(store,link["id"],mercadona_location(self.hass)["warehouse"],mercadona_language(self.hass)) if store=="mercadona" else (store,link["id"])
             cached = self._cache.get(cache_key)
             if not force and cached and cached[0] > time.monotonic() and not (store == "eroski" and expected_ean and not cached[1].get("ean")):
                 result = deepcopy(cached[1])
@@ -314,7 +314,7 @@ class OptionLookup:
                     else:
                         result = await (self._page(store, link, before_request) if before_request else self._page(store, link)) or {}
                 except (aiohttp.ClientError, TimeoutError, ValueError) as err:
-                    if getattr(err,"diagnostics",{}).get("response_class")=="location_changed":
+                    if getattr(err,"diagnostics",{}).get("response_class") in ("location_changed", "language_changed"):
                         raise
                     warnings.append(str(err))
                     statuses.append(getattr(err,"diagnostics",{}).get("http_status"))

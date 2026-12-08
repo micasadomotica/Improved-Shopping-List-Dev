@@ -19,13 +19,14 @@ from .price_sources import PriceError
 from .public_catalogs import request as public_request
 from .store_availability import AVAILABLE_STORES
 from .store_links import STORES, normalize_link
-from .store_location import mercadona_location
+from .store_location import mercadona_location, mercadona_language
 
 MAX_RESULTS = 10
+MAX_MERCADONA_RESULTS = 50
 MAX_BYTES = 2 * 1024 * 1024
 MIN_INTERVAL = 3
 # Public anonymous search used by tienda.mercadona.es itself.
-MERCADONA_SEARCH = "https://7uzjkl1dj0-dsn.algolia.net/1/indexes/products_prod_{warehouse}_es/query"
+MERCADONA_SEARCH = "https://7uzjkl1dj0-dsn.algolia.net/1/indexes/products_prod_{warehouse}_{language}/query"
 MERCADONA_HEADERS = {"x-algolia-application-id": "7UZJKL1DJ0", "x-algolia-api-key": "9d8f2e39e90df472b4f2e559a116fe17"}
 SEARCHABLE = ("mercadona", "consum")
 BROWSER_SEARCH = {
@@ -85,15 +86,24 @@ def mercadona_candidates(data):
         size, unit = price.get("unit_size"), _text(price.get("size_format"), 10)
         size_text = f"{_number(float(size))} {unit}" if type(size) in (int, float) and size > 0 and unit else ""
         packaging = _text(hit.get("packaging"), 40)
+        pack_units = price.get("total_units")
+        if type(pack_units) is not int or not 1 <= pack_units <= 1000:
+            match = re.fullmatch(r"(?:pack|paquet)[- ](\d{1,3})", packaging, re.I)
+            pack_units = int(match[1]) if match and int(match[1]) > 0 else None
+        if not packaging and pack_units and pack_units > 1:
+            packaging = f"Pack de {pack_units}"
         reference, reference_unit = _money(price.get("reference_price")), _text(price.get("reference_format"), 10)
         share = _https(hit.get("share_url"))
         result.append({"reference_id": link["id"], "url": share if share.startswith(link["url"]) else link["url"],
-            "search_complete": type(data.get("nbHits")) is int and data["nbHits"] <= len(hits),
+            "search_complete": type(data.get("nbHits")) is int and data["nbHits"] <= min(len(hits), MAX_MERCADONA_RESULTS),
             "name": _text(hit.get("display_name")), "brand": _text(hit.get("brand"), 80),
             "format": " · ".join(part for part in (packaging, size_text) if part),
             "price": _money(price.get("unit_price")), "measure": f"{_number(reference)} €/{reference_unit}" if reference and reference_unit else "",
+            "pack_units": pack_units,
+            "content_quantity": size if type(size) in (int, float) and size > 0 else None, "content_unit": unit.lower(),
+            "approximate": bool(price.get("approx_size") or hit.get("is_variable_weight")),
             "image_url": _https(hit.get("thumbnail"))})
-        if len(result) >= MAX_RESULTS:
+        if len(result) >= MAX_MERCADONA_RESULTS:
             break
     return result
 
@@ -165,19 +175,22 @@ class StoreSearch:
 
     async def _mercadona(self, query):
         warehouse = mercadona_location(self.hass).get("warehouse", "")
+        language = mercadona_language(self.hass)
         if not re.fullmatch(r"[a-zA-Z0-9_-]{1,32}", warehouse):
             raise StoreSearchError("Configura el código postal de Mercadona.")
         session = async_create_clientsession(self.hass, auto_cleanup=False, cookie_jar=aiohttp.DummyCookieJar())
         try:
-            async with session.post(MERCADONA_SEARCH.format(warehouse=warehouse),
+            async with session.post(MERCADONA_SEARCH.format(warehouse=warehouse, language=language),
                     headers={**MERCADONA_HEADERS, "Content-Type": "application/json", "Accept": "application/json"},
-                    data=json.dumps({"params": urlencode({"query": query, "hitsPerPage": 10})}),
+                    data=json.dumps({"params": urlencode({"query": query, "hitsPerPage": MAX_MERCADONA_RESULTS})}),
                     timeout=aiohttp.ClientTimeout(total=20), allow_redirects=False) as response:
                 if response.status != 200:
                     raise StoreSearchError(f"Mercadona ha rechazado la búsqueda (HTTP {response.status}).")
                 raw = await response.content.read(MAX_BYTES + 1)
                 if len(raw) > MAX_BYTES:
                     raise StoreSearchError("La búsqueda de Mercadona es demasiado grande.")
+            if language != mercadona_language(self.hass) or warehouse != mercadona_location(self.hass).get("warehouse"):
+                raise StoreSearchError("El idioma o la zona de Mercadona han cambiado. Repite la búsqueda.")
             return mercadona_candidates(json.loads(raw))
         except (ValueError, UnicodeError) as err:
             if isinstance(err, StoreSearchError):

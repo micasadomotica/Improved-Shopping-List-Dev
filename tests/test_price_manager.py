@@ -207,7 +207,7 @@ async def test_carrefour_api_uses_center_without_session_and_validates_result(ha
 
 async def test_mercadona_reference_does_not_require_ean(hass,aioclient_mock):
     source = PriceSources(hass)
-    aioclient_mock.get("https://tienda.mercadona.es/api/products/69938/?lang=es&wh=mad3",json={
+    aioclient_mock.get("https://tienda.mercadona.es/api/products/69938/?lang=ca&wh=mad3",json={
         "id":"69938","display_name":"Tomate","price_instructions":{"unit_price":"1.45"}})
     result = await source.fetch("mercadona",normalize_link("mercadona","69938"),{"warehouse":"mad3"},AsyncMock())
     assert result["price"] == "1.45" and result["ean"] == ""

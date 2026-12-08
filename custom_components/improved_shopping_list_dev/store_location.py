@@ -28,3 +28,11 @@ def mercadona_location(hass) -> dict:
     from .const import DOMAIN
     settings=hass.data.get(DOMAIN,{}).get("settings")
     return deepcopy(settings.snapshot["stores"]["mercadona"]) if settings else reference_location("mercadona")
+
+
+def mercadona_language(hass) -> str:
+    """Catalog language is independent of delivery area and mailbox connection."""
+    from .const import DOMAIN
+    account = hass.data.get(DOMAIN, {}).get("mercadona_account")
+    language = getattr(account, "catalog_language", "ca")
+    return language if language in ("ca", "es") else "ca"

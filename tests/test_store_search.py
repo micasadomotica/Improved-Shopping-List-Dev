@@ -106,6 +106,29 @@ async def test_mercadona_search_uses_configured_warehouse(hass, monkeypatch):
         await search._mercadona("pan")
 
 
+@pytest.mark.parametrize("language", ["ca", "es"])
+async def test_search_uses_selected_language_and_returns_pack_format(hass, aioclient_mock, language):
+    from urllib.parse import parse_qs
+    import json
+    search = _search(hass, {"mercadona": {"enabled": True, "warehouse": "test-shop"}})
+    hass.data[DOMAIN]["mercadona_account"] = SimpleNamespace(catalog_language=language)
+    milk = {"id": "10381", "display_name": "Llet semidesnatada Hacendado", "packaging": None,
+        "price_instructions": {"unit_price": "4.98", "unit_size": 6.0, "size_format": "l", "total_units": 6, "is_pack": True}}
+    aioclient_mock.post(module.MERCADONA_SEARCH.format(warehouse="test-shop", language=language), json={"hits": [milk], "nbHits": 1})
+    results = await search._mercadona("llet semidesnatada")
+    assert results[0]["pack_units"] == 6 and results[0]["content_quantity"] == 6
+    assert results[0]["format"] == "Pack de 6 · 6 l" and results[0]["search_complete"]
+    params = parse_qs(json.loads(aioclient_mock.mock_calls[0][2])["params"])
+    assert params == {"query": ["llet semidesnatada"], "hitsPerPage": ["50"]}
+
+
+def test_unknown_pack_size_and_truncated_results_cannot_look_complete():
+    hits = [{"id": str(i+1), "display_name": "Llet semi", "price_instructions": {"unit_price": "4.98"}} for i in range(50)]
+    results = mercadona_candidates({"hits": hits, "nbHits": 51})
+    assert len(results) == 50 and all(not row["search_complete"] for row in results)
+    assert all(row["pack_units"] is None for row in results)
+
+
 async def test_websocket_search_is_admin_only(hass, hass_ws_client, hass_read_only_user):
     from pytest_homeassistant_custom_component.common import MockConfigEntry
     from custom_components.improved_shopping_list_dev.const import CONF_TODO_ENTITY

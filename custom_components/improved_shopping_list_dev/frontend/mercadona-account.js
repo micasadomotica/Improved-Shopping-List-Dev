@@ -1,5 +1,5 @@
-import { installDialogCloseButtons } from "./dialog-controls.js?v=0.91.1";
-import { installToggleStyles } from "./toggle-styles.js?v=0.91.1";
+import { installDialogCloseButtons } from "./dialog-controls.js?v=0.91.2";
+import { installToggleStyles } from "./toggle-styles.js?v=0.91.2";
 
 export const MERCADONA_LINKS = Object.freeze({
   gmailSignup: "https://accounts.google.com/signup",
@@ -47,6 +47,8 @@ export class MercadonaAccountPanel extends HTMLElement {
     </style>
     <h3>Cuenta</h3>
     <p class="note">Conecta la tienda online, el ticket digital o ambos. Cada opción funciona por separado.</p>
+    <label>Idioma del ticket y del catálogo<select id="catalog-language" aria-describedby="language-help"><option value="ca">Catalán</option><option value="es">Castellano</option></select></label>
+    <p id="language-help" class="warning">Según tu localidad, el ticket digital puede venir en catalán o castellano. El idioma elegido afecta a las búsquedas y a las fichas recuperadas. Selecciona el que aparece en tus tickets; este ajuste no cambia el idioma del PDF de Mercadona.</p>
     <div class="account-options"><div><label>Recuperar compras de los últimos 12 meses<input id="history-enabled" type="checkbox" role="switch" aria-describedby="history-help"></label><p id="history-help" class="option-help">Incorpora a Analítica → Compras las fechas e importes de los tickets digitales de los últimos 12 meses. Revisar sus tickets es opcional.</p></div>
       <div><label>Descargar ticket automáticamente<input id="auto-ticket" type="checkbox" role="switch" aria-describedby="auto-help"></label><p id="auto-help" class="option-help">Después de marcar productos como comprados, revisa el buzón como máximo una vez al día y guarda el último ticket pendiente de revisión, sin modificar stock ni precios.</p></div></div>
     <section class="source" aria-labelledby="mail-title"><div class="source-head"><h3 id="mail-title">Ticket digital (compras en tienda)</h3></div><p id="mail-state" class="source-state"></p>
@@ -101,6 +103,7 @@ export class MercadonaAccountPanel extends HTMLElement {
     r.querySelector("#online-disconnect").addEventListener("click",()=>void this._action("online_disconnect"));
     r.querySelector("#online-refresh").addEventListener("click",()=>void this._action("online_orders"));
     r.querySelector("#mail-provider").addEventListener("change",()=>this._render());
+    r.querySelector("#catalog-language").addEventListener("change",()=>void this._action("options",{options:{catalog_language:r.querySelector("#catalog-language").value}}));
     r.querySelector("#mail-username").addEventListener("input",()=>this._render());
     for(const [id,key] of [["history-enabled","history_enabled"],["auto-ticket","auto_ticket"]])r.querySelector("#"+id).addEventListener("change",()=>void this._action("options",{options:{history_enabled:false,auto_ticket:false,...this._status.options,[key]:r.querySelector("#"+id).checked}}));
     r.querySelector("#mail-form").addEventListener("submit",event=>{event.preventDefault();const provider=r.querySelector("#mail-provider").value,password=r.querySelector("#mail-password").value;r.querySelector("#mail-password").value="";
@@ -127,6 +130,7 @@ export class MercadonaAccountPanel extends HTMLElement {
       const result=await this._call(action,fields);if(generation!==this._generation)return;this._status=result;
       if(dialog)this.shadowRoot.querySelector(dialog).close();
       this._notice=action==="mail_connect"?"Ticket digital conectado.":action==="login"?"Tienda online conectada.":"";
+      if(action==="options"&&fields.options?.catalog_language)this._notice="Idioma guardado. Se aplicará a las próximas búsquedas y fichas recuperadas.";
       if(result.documents){const d=result.documents;this._notice+=`${this._notice?' ':''}PDF recuperados: ${d.downloaded}. Ya guardados: ${d.existing}. No encontrados: ${d.missing}.`;}
       if(result.warnings?.length)this._error=result.warnings.map(warning=>`${warning.action==='recover_documents'?'Recuperación de PDF':'Consulta del historial'}: ${warning.message}`).join(' ');
     }catch(error){if(generation===this._generation){const message=error.message??"No se ha podido conectar con Mercadona.";if(dialog)this._dialogError=message;else this._error=message;}}
@@ -135,6 +139,7 @@ export class MercadonaAccountPanel extends HTMLElement {
   _render(){
     if(!this._built)return;const r=this.shadowRoot,s=this._status,mail=s.mail??{},online=s.online??{},locked=this._busy||this._hass?.user?.is_admin!==true;
     r.querySelectorAll("button,input,select").forEach(el=>el.disabled=locked);
+    r.querySelector("#catalog-language").value=s.options?.catalog_language??"ca";
     for(const [id,key] of [["history-enabled","history_enabled"],["auto-ticket","auto_ticket"]]){const input=r.querySelector("#"+id);input.checked=Boolean(s.options?.[key]);input.disabled=locked||!s.connected;}
     r.querySelector("#mail-state").textContent=mail.connected?`Conectado: ${mail.username} · ${mail.tickets===1?"1 ticket encontrado":`${mail.tickets??0} tickets encontrados`}`:"Sin conectar. Lee los tickets en PDF que Mercadona envía al correo tras pagar con la tarjeta asociada.";
     r.querySelector("#mail-setup").textContent=mail.connected?"Cambiar conexión":"Configurar ticket digital";r.querySelector("#mail-disconnect").hidden=!mail.connected;

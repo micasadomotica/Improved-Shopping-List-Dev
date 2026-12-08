@@ -1,15 +1,15 @@
-import { ReplenishmentEditor, replenishmentMarkup } from './replenishment-editor.js?v=0.91.1';
-import { receiptSearchChoice } from './receipt-product-search.js?v=0.91.1';
+import { ReplenishmentEditor, replenishmentMarkup } from './replenishment-editor.js?v=0.91.2';
+import { receiptSearchChoice, receiptSearchDetails } from './receipt-product-search.js?v=0.91.2';
 const priceValue=value=>value==null||value===''?'':Number(Number(value).toFixed(2));
-import { purchaseQuantity, quantityLabel } from "./quantity-client.js?v=0.91.1";
-import { referenceContentControls, barcodeIdentity, validReferenceContent, validReferenceFormat, weightFormat, pendingProductInformation } from "./reference-formats.js?v=0.91.1";
-import { installDialogCloseButtons } from "./dialog-controls.js?v=0.91.1";
-import { CatalogSession } from "./catalog-client.js?v=0.91.1";
-import { matchCatalogProducts } from "./product-matching.js?v=0.91.1";
-import "./category-panel.js?v=0.91.1";
-import "./recipe-editor.js?v=0.91.1";
-import "./icon-picker.js?v=0.91.1";
-import { imageSource, normalizedName, productNameKey, cachedProductPrice, productPriceLabel, storeProductLink, storeFromProductUrl } from "./product-display.js?v=0.91.1";
+import { purchaseQuantity, quantityLabel } from "./quantity-client.js?v=0.91.2";
+import { referenceContentControls, barcodeIdentity, validReferenceContent, validReferenceFormat, weightFormat, pendingProductInformation } from "./reference-formats.js?v=0.91.2";
+import { installDialogCloseButtons } from "./dialog-controls.js?v=0.91.2";
+import { CatalogSession } from "./catalog-client.js?v=0.91.2";
+import { matchCatalogProducts } from "./product-matching.js?v=0.91.2";
+import "./category-panel.js?v=0.91.2";
+import "./recipe-editor.js?v=0.91.2";
+import "./icon-picker.js?v=0.91.2";
+import { imageSource, normalizedName, productNameKey, cachedProductPrice, productPriceLabel, storeProductLink, storeFromProductUrl } from "./product-display.js?v=0.91.2";
 export { imageSource, normalizedName, productNameKey, cachedProductPrice };
 
 const MONTHS = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
@@ -1913,7 +1913,8 @@ class ImprovedShoppingCatalog extends HTMLElement {
 
   async _searchStores(automatic=false){
     const root=this.shadowRoot,status=root.querySelector('#store-search-status'),results=root.querySelector('#store-search-results'),button=root.querySelector('#search-stores');
-    const query=(root.querySelector('#product-form [name="name"]')?.value??'').trim();
+    const enteredName=(root.querySelector('#product-form [name="name"]')?.value??'').trim();
+    const query=receiptSearchDetails(this._receiptSearchContext,enteredName).query;
     delete status.dataset.error;
     if(query.length<2){status.textContent='Escribe primero el nombre del producto.';status.dataset.error='true';return;}
     const token=(this._storeSearchToken||0)+1;this._storeSearchToken=token;
@@ -1947,11 +1948,11 @@ class ImprovedShoppingCatalog extends HTMLElement {
       }
       results.replaceChildren(...nodes);
       status.textContent=count?'Elige la ficha correcta y pulsa «Usar»; se recuperan sus datos como si pegaras la URL.':'No se han encontrado fichas para «'+query+'». Prueba con otro nombre.';
-      if(automatic&&query===(root.querySelector('#product-form [name="name"]')?.value??'').trim()&&!this._commercialReferences.length&&!root.querySelector('#product-link-value').value){
+      if(automatic&&enteredName===(root.querySelector('#product-form [name="name"]')?.value??'').trim()&&!this._commercialReferences.length&&!root.querySelector('#product-link-value').value){
         const selected=receiptSearchChoice(context,data.results??[]);
         if(selected){
           root.querySelector('#product-link-value').value=selected.url;
-          status.textContent='Coinciden la descripción y el precio del ticket. Recuperando '+selected.name+'; revisa la ficha antes de guardar.';
+          status.textContent='Coinciden la descripción, el formato indicado y el precio del ticket. Recuperando '+selected.name+'; revisa la ficha antes de guardar.';
           root.querySelector('#retrieve-product-data').click();
         }else if(count){status.textContent='Revisa las opciones y pulsa «Usar». Se compara el precio por unidad o envase del ticket; si hay dudas, la elección es manual.';}
       }

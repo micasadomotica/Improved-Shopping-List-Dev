@@ -22,6 +22,14 @@ En **Vinculación**, cada línea muestra el precio del ticket. Para varias unida
 
 ## Crear un producto desde una línea
 
+### Idioma y formatos de Mercadona (desde 0.91.2)
+
+En **Ajustes → Mercadona → Cuenta → Idioma del ticket y del catálogo**, elige **Catalán** o **Castellano**. El valor inicial es catalán, también al actualizar desde una versión sin este ajuste. Según la localidad, las descripciones del ticket pueden venir en cualquiera de los dos idiomas; la selección determina el catálogo consultado y el idioma de las fichas recuperadas. No modifica el PDF ni traduce las descripciones. Se puede guardar sin conectar el correo ni la tienda online. Cambiarlo no renombra productos existentes ni elimina vinculaciones.
+
+En tickets de Mercadona, `LLET SEMI P6` busca `LLET semidesnatada` en el catálogo elegido y conserva `P6` como requisito de seis unidades por pack. `LECHE SEMI P6` sigue el mismo proceso en castellano. El número de packs comprados procede de la columna de cantidad del ticket: dos packs no se convierten en doce packs. Se comparan descripción, unidades incluidas, contenido cuando consta y precio por unidad de compra. El dato de unidades procede del catálogo oficial, no del importe ni de suponer que seis litros siempre equivalen a seis envases.
+
+Una única coincidencia comprobada permite recuperar la ficha; los empates, formatos desconocidos, precios aproximados o búsquedas truncadas mantienen la elección **Usar**. Se consultan hasta 50 candidatos de Mercadona para no reducir la comparación a los diez primeros. El producto requiere **Guardar producto** y la vinculación del ticket se conserva al guardar las vinculaciones o continuar la revisión, igual que antes. Se guarda localmente por tienda y descripción original, por lo que cambiar el idioma de búsqueda no obliga a asociar otra vez los mismos tickets.
+
 **Crear producto** abre directamente Alternativas e inicia la búsqueda con la descripción de la línea y su tienda. Mercadona usa el almacén del código postal configurado. Se compara el precio de una unidad o envase, en céntimos, con los resultados de búsqueda. No se usa el total de varias unidades ni se compara con un precio por kilo.
 
 Solo se recupera una ficha automáticamente si hay una única coincidencia de precio, los términos de la descripción son compatibles y la búsqueda no está truncada. Se reconocen algunas equivalencias habituales entre catalán y castellano, como «salmó/salmón» y «gossos/perro». Si hay varios precios iguales, una descripción abreviada que no se puede validar, una compra al peso o un precio distinto, las opciones quedan visibles para elegir **Usar**. Las tiendas que solo permiten buscar en su web conservan ese enlace manual.

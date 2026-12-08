@@ -9,6 +9,7 @@ import aiohttp
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
 from .store_links import normalize_link
+from .store_location import mercadona_language
 from .regional_stores import POSTAL_PATTERN, valid_area
 from .eroski import EroskiClient, EroskiError
 from .dia import DiaClient, DiaError
@@ -159,7 +160,7 @@ class PriceSources:
             warehouse = configuration.get("warehouse", "")
             if not re.fullmatch(r"[a-zA-Z0-9_-]{1,32}", warehouse):
                 raise PriceError("Configura el código postal de Mercadona.", response_class="missing_region")
-            url = f"https://tienda.mercadona.es/api/products/{link['id']}/?" + urlencode({"lang":"es", "wh":warehouse})
+            url = f"https://tienda.mercadona.es/api/products/{link['id']}/?" + urlencode({"lang":mercadona_language(self.hass), "wh":warehouse})
         elif store == "alcampo":
             parameters = {"retailerProductId":link["id"]}
             if configuration.get("region_id"):

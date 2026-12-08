@@ -161,6 +161,26 @@ async def test_mercadona_description_link_survives_reload_and_is_store_scoped(ha
     assert not other['receipt']['lines'][2]['matched']
 
 
+async def test_catalan_milk_alias_survives_language_change_and_reload(hass):
+    env=await setup_manager(hass)
+    milk=await env.stock.catalog.async_save_product({'name':'Leche semidesnatada','commercial_references':[
+        {'store':'mercadona','reference_id':'10381','url':'https://tienda.mercadona.es/product/10381',
+         'name':'Llet semidesnatada Hacendado','sale_mode':'package'}]})
+    text=mercadona_text().replace('CRUIXENT 200','LLET SEMI P6')
+    draft=await env.manager.async_preview(base64.b64encode(pdf_bytes(text)).decode(),'owner')
+    before=deepcopy(env.stock.snapshot['items'])
+    await env.manager.async_link(draft['token'],'owner',[{'id':line['id'],'product_id':milk['id'] if line['id']=='0' else ''} for line in draft['receipt']['lines']])
+    env.manager.discard(draft['token'],'owner')
+    hass.data.setdefault(DOMAIN,{})['mercadona_account']=SimpleNamespace(catalog_language='es')
+    restored=StockManager(hass,env.stock.catalog);await restored.async_load()
+    manager=ReceiptManager(hass,restored,env.automation,env.manager.prices)
+    again=await manager.async_preview(base64.b64encode(pdf_bytes(text.replace('100001','100002'))).decode(),'owner')
+    line=again['receipt']['lines'][0]
+    assert line['description']=='LLET SEMI P6' and line['matched'] and line['product_id']==milk['id']
+    assert restored.snapshot['items']==before
+    assert manager.snapshot['receipts']==[]
+
+
 async def test_reviewed_receipt_reprocessing_updates_formats_without_repeating_stock_or_purchase(hass):
     env=await setup_manager(hass)
     draft=await preview(env)
