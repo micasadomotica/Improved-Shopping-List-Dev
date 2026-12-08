@@ -1,4 +1,4 @@
-import { saveReceiptConfirmation } from './list-settings-client.js?v=0.91.2';
+import { saveReceiptConfirmation } from './list-settings-client.js?v=0.92.0';
 
 /** The same store preference in account and catalogue settings dialogs. */
 export function receiptConfirmationControl(store, getData) {

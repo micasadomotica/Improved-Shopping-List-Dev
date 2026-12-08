@@ -1,9 +1,9 @@
 const priceValue=value=>value==null||value===''?'':Number(Number(value).toFixed(2));
-import { ListSettingsSession } from "./list-settings-client.js?v=0.91.2";
-import { receiptPdfButton } from "./receipt-pdf.js?v=0.91.2";
-import { installDialogCloseButtons } from "./dialog-controls.js?v=0.91.2";
-import { productNameKey } from "./product-names.js?v=0.91.2";
-import { referenceFor, suggestedContent, referenceContentControls, validReferenceContent, validReferenceFormat, weightFormat, receiptCatalogPrice, barcodeIdentity, recoveredStockQuantity } from "./reference-formats.js?v=0.91.2";
+import { ListSettingsSession } from "./list-settings-client.js?v=0.92.0";
+import { receiptPdfButton } from "./receipt-pdf.js?v=0.92.0";
+import { installDialogCloseButtons } from "./dialog-controls.js?v=0.92.0";
+import { productNameKey } from "./product-names.js?v=0.92.0";
+import { referenceFor, suggestedContent, referenceContentControls, validReferenceContent, validReferenceFormat, weightFormat, receiptCatalogPrice, barcodeIdentity, recoveredStockQuantity } from "./reference-formats.js?v=0.92.0";
 
 const node=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el;};
 const money=value=>new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR',minimumFractionDigits:2,maximumFractionDigits:2}).format(value);
@@ -187,6 +187,10 @@ class ImprovedShoppingPurchases extends HTMLElement {
     const root=this.shadowRoot,{receipt,products}=this._draft;
     root.querySelector('#review-summary').replaceChildren(node('strong','',receipt.store_name+(receipt.provisional_store?' · Provisional':receipt.zone_candidates?.length>1&&receipt.needs_details?' · Tiendas por confirmar':'')+(receipt.document_type==='invoice'?' · Factura':'')),node('span','',documentDate(receipt)),node('strong','',money(receipt.total)));
     root.querySelector('#review-summary').append(receiptPdfButton(this._hass,{token:this._draft.token},receipt.has_pdf));
+    if(receipt.store==='mercadona'){
+      const search=node('button','','Buscar productos pendientes');search.type='button';search.id='search-receipt-pending';
+      search.dataset.locked=String(this._hass?.user?.is_admin!==true);search.disabled=this._hass?.user?.is_admin!==true;search.addEventListener('click',()=>void this._searchPendingProducts());root.querySelector('#review-summary').append(search);
+    }
     const people=root.querySelector('#review-shoppers');people.replaceChildren(...[...new Set([...(this._session.persons??[]),...(receipt.shoppers??[])])].map(person=>{const option=new Option(this._hass.states[person]?.attributes?.friendly_name??person,person);option.selected=(receipt.shoppers??[]).includes(person);return option;}));people.size=Math.min(4,Math.max(2,people.options.length));
     const confirmed=root.querySelector('#review-confirmed-summary');confirmed.hidden=!this._draft.confirmed_count;confirmed.textContent=this._draft.confirmed_count+' líneas ya confirmadas. Solo se aplicarán las pendientes que revises ahora. El importe mostrado es el total del ticket.';
     this._step=this._draft.reprocess?2:0;
@@ -201,7 +205,19 @@ class ImprovedShoppingPurchases extends HTMLElement {
         replenish:Boolean(product)&&!(this._draft.reprocess&&line.replenished),quantity:product?this._defaultQuantity(line,product):null,
         unit:product?.unit??'uds',save_price:Boolean(this._pricesEnabled),packageFormat:this._lineFormat(line,product),discarded:!product&&Boolean(line.discarded)};
     });
-    root.querySelector('#review-error').hidden=true;this._renderStep();if(this._draft.warning)this._errorMessage(this._draft.warning);
+    root.querySelector('#review-error').hidden=true;this._renderStep();if(this._draft.warning||receipt.autolink_notice)this._errorMessage(this._draft.warning||receipt.autolink_notice);
+  }
+  async _searchPendingProducts(){
+    if(this._busy)return;
+    const token=this._draft.token,previous=this._edits;this._setBusy(true);this._errorMessage('Buscando y vinculando productos. Puede tardar unos minutos…');
+    try{
+      const result=await this._hass.callWS({type:'improved_shopping_list_dev/receipts/search_pending',token,lines:previous.map(e=>({id:e.id,product_id:e.product_id})),skip_ids:previous.filter(e=>e.discarded).map(e=>e.id)});
+      if(this._draft?.token!==token)return;
+      this._draft={...this._draft,...result};this._buildReview();
+      for(const edit of this._edits){const old=previous.find(row=>row.id===edit.id);if(old&&(old.product_id||old.discarded))Object.assign(edit,old);}
+      this._renderStep();
+    }catch(error){if(this._draft?.token===token)this._errorMessage(error.message??'No se ha podido completar la búsqueda.');}
+    finally{this._setBusy(false);}
   }
   _reviewJobActive(job){return this._reviewJob===job&&!job.cancelled&&this._draft?.token===job.token&&this.isConnected&&this._active;}
   _stopReviewData(){if(this._reviewJob){this._reviewJob.cancelled=true;this._reviewJob.skip();}}
@@ -453,6 +469,10 @@ class ImprovedShoppingPurchases extends HTMLElement {
         else if(!retained)row.append(referenceContentControls(edit.packageFormat,()=>{edit.packageEdited=true;}));
         if(edit.lidlMetadata?.url)row.append(node('p','note',edit.lidlMetadata.format_provisional?'Formato propuesto desde una oferta de Lidl. Confirma que coincide con el envase comprado.':'Datos recuperados de la ficha de Lidl.'));
         if(reprocess){
+          if((this._draft.relink_line_ids??[]).includes(edit.id)){
+            const association=node('div','reprocess-association');association.style.cssText='grid-column:1/-1;flex:1 0 100%;width:100%;min-width:0';
+            this._associationRow(association,edit);row.append(association);
+          }
           if(edit.line.replenished)row.append(node('p','note','Stock ya aplicado: '+edit.line.quantity+' '+edit.line.unit+'. No se volverá a añadir.'));
           else{const stock=node('section','reprocess-stock');stock.style.cssText='flex:1 0 100%;width:100%;min-width:0;padding:12px;border:1px solid var(--divider-color,#ccc);border-radius:8px';stock.dataset.lineId=edit.id;this._stockRow(stock,edit,product);row.append(stock);}
         }
@@ -559,6 +579,7 @@ class ImprovedShoppingPurchases extends HTMLElement {
     const product=this._product(edit);
     if(product){
       row.append(this._productImage(product));name.append(node('span','linked-name','→ '+product.name));
+      if(edit.line.auto_linked&&edit.product_id===edit.line.product_id)name.append(node('span','linked-name','Vinculado automáticamente · Puedes cambiarlo con Vincular producto'));
     }
     const buttons=node('div','association-buttons');
     const link=this._button('Vincular producto para '+edit.line.description,'mdi:link-variant',()=>this._openAssociation(edit),'small-button link');

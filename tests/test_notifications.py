@@ -62,6 +62,17 @@ async def settled(manager):
         await task
 
 
+async def test_pending_automatic_catalog_products_contribute_to_attention(env):
+    before=env.manager.attention["catalog_new"]
+    snapshot=deepcopy(env.catalog.snapshot)
+    snapshot["products"].append({"id":"auto","name":"Leche","automatic_origin":{"reviewed":False}})
+    env.catalog.emit(snapshot);await settled(env.manager)
+    assert env.manager.attention["catalog_new"]==before+1
+    snapshot["products"][0]["automatic_origin"]["reviewed"]=True
+    env.catalog.emit(snapshot);await settled(env.manager)
+    assert env.manager.attention["catalog_new"]==before
+
+
 @pytest.fixture
 async def env(hass):
     todos = {key: Todo() for key in ("todo.main", "todo.other")}

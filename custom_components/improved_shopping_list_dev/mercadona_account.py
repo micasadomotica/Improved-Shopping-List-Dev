@@ -59,6 +59,7 @@ class MercadonaAccount(DiaAccount):
         self._access = ""
         self._api = MercadonaOnlineAPI(hass)
         self._options["catalog_language"] = "ca"
+        self._options["auto_link"] = False
 
     # ------------------------------------------------------------- storage
 
@@ -83,7 +84,7 @@ class MercadonaAccount(DiaAccount):
         if isinstance(options, dict):
             if options.get("catalog_language") in ("ca", "es"):
                 self._options["catalog_language"] = options["catalog_language"]
-            for key in ("history_enabled", "auto_ticket"):
+            for key in ("history_enabled", "auto_ticket", "auto_link"):
                 if type(options.get(key)) is bool:
                     self._options[key] = options[key]
             for key in ("completion_at", "handled_completion"):
@@ -117,9 +118,13 @@ class MercadonaAccount(DiaAccount):
     def catalog_language(self):
         return self._options["catalog_language"]
 
+    @property
+    def auto_link(self):
+        return self._options["auto_link"]
+
     def status(self, owner):
         return {"connected": self._connected(), "email": "",
-            "options": {key: self._options[key] for key in ("history_enabled", "auto_ticket", "catalog_language")},
+            "options": {key: self._options[key] for key in ("history_enabled", "auto_ticket", "catalog_language", "auto_link")},
             "online": {"connected": self._online_connected(), "orders": self._session["online_orders"] if self._online_connected() else None,
                 "tickets_supported": False},
             "mail": {"connected": self._mail_connected(), "provider": self._mail.get("provider", ""), "username": self._mail.get("username", ""),
@@ -127,8 +132,8 @@ class MercadonaAccount(DiaAccount):
                 "tickets": sum(ref.get("source") == "mail" for ref in self._session["purchase_refs"].values()) if self._mail_connected() else 0}}
 
     async def async_options(self, owner, options):
-        if (not isinstance(options, dict) or not options or set(options) - {"history_enabled", "auto_ticket", "catalog_language"}
-                or any(type(options[key]) is not bool for key in ("history_enabled", "auto_ticket") if key in options)
+        if (not isinstance(options, dict) or not options or set(options) - {"history_enabled", "auto_ticket", "catalog_language", "auto_link"}
+                or any(type(options[key]) is not bool for key in ("history_enabled", "auto_ticket", "auto_link") if key in options)
                 or "catalog_language" in options and options["catalog_language"] not in ("ca", "es")):
             raise MercadonaAccountError("Las opciones de Mercadona no son válidas.", "options")
         if not self._connected() and any(options.get(key) for key in ("history_enabled", "auto_ticket")):

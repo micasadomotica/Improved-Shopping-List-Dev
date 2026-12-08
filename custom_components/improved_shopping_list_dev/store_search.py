@@ -85,6 +85,8 @@ def mercadona_candidates(data):
         price = hit.get("price_instructions") if isinstance(hit.get("price_instructions"), dict) else {}
         size, unit = price.get("unit_size"), _text(price.get("size_format"), 10)
         size_text = f"{_number(float(size))} {unit}" if type(size) in (int, float) and size > 0 and unit else ""
+        if size_text and price.get("approx_size"):
+            size_text += " aprox."
         packaging = _text(hit.get("packaging"), 40)
         pack_units = price.get("total_units")
         if type(pack_units) is not int or not 1 <= pack_units <= 1000:
@@ -97,11 +99,14 @@ def mercadona_candidates(data):
         result.append({"reference_id": link["id"], "url": share if share.startswith(link["url"]) else link["url"],
             "search_complete": type(data.get("nbHits")) is int and data["nbHits"] <= min(len(hits), MAX_MERCADONA_RESULTS),
             "name": _text(hit.get("display_name")), "brand": _text(hit.get("brand"), 80),
-            "format": " · ".join(part for part in (packaging, size_text) if part),
+            "format": " · ".join(part for part in (packaging, size_text) if part), "packaging": packaging,
             "price": _money(price.get("unit_price")), "measure": f"{_number(reference)} €/{reference_unit}" if reference and reference_unit else "",
             "pack_units": pack_units,
             "content_quantity": size if type(size) in (int, float) and size > 0 else None, "content_unit": unit.lower(),
             "approximate": bool(price.get("approx_size") or hit.get("is_variable_weight")),
+            # Approximate weight does not make an explicitly fixed piece price approximate.
+            "fixed_unit_price": type(price.get("selling_method")) is int and price["selling_method"] == 0
+                and reference_unit.lower() == "ud" and not hit.get("is_variable_weight"),
             "image_url": _https(hit.get("thumbnail"))})
         if len(result) >= MAX_MERCADONA_RESULTS:
             break

@@ -1,3 +1,13 @@
+# 0.92.0 — Vinculación automática de tickets y revisión del catálogo
+
+- Nuevo interruptor «Buscar y vincular productos automáticamente» en la cuenta de Mercadona, desactivado por defecto y disponible también para PDF subidos sin conectar una cuenta. Al importar un ticket, busca las líneas desconocidas y guarda únicamente coincidencias únicas de descripción, precio y formato. Reutiliza referencias existentes y recuerda las vinculaciones. Los casos dudosos quedan para revisión manual.
+- «Buscar productos pendientes» permite aplicar esa búsqueda a un ticket abierto, incluidos los antiguos, conservando las selecciones manuales. Buscar no confirma compras ni repite movimientos de Stock o Lista; la confirmación sigue el ajuste independiente de cada tienda.
+- Los productos creados automáticamente aparecen en Catálogo → Pendiente con la tienda, descripción y fecha del ticket, alternativa y precio. «Revisar ficha» permite corregirlos y «Marcar como revisado» retira el aviso sin modificar Stock ni Lista. El origen del ticket queda en el almacenamiento local y se excluye de las exportaciones comunitarias.
+- La revisión del ticket identifica las vinculaciones automáticas y permite corregir las nuevas antes de confirmar. La corrección no transfiere la referencia comercial del candidato descartado al producto elegido a mano.
+- Al crear manualmente un producto desde un ticket, una coincidencia única de precio por unidad o envase y formato compatible prepara su ficha para guardar. Oculta las demás opciones hasta pulsar «Buscar en tiendas». Si hay varios candidatos al mismo precio, se elige con «Usar».
+- Si la búsqueda completa no encuentra resultados y el ticket tiene un precio comparable, se reintenta una vez con la primera palabra. Esta segunda búsqueda solo muestra coincidencias de precio. La creación autónoma exige además una descripción compatible; un precio coincidente por sí solo no guarda una vinculación permanente.
+- La búsqueda separa «SOBRE» como formato de paquete y mantiene las restricciones de packs como P6. Admite peso aproximado con precio explícito fijo por pieza, como el fuet; los importes estimados por peso no se tratan como precios exactos de envase. Los resultados incompletos no se seleccionan automáticamente.
+
 # 0.91.2 — Idioma de Mercadona y búsqueda por formato y precio
 
 - Selector de catalán o castellano en la cuenta de Mercadona, con catalán por defecto y aviso sobre el idioma de los tickets según la localidad. Se aplica al catálogo de búsqueda y a las fichas recuperadas, incluso sin conectar la cuenta; la caché distingue ambos idiomas.

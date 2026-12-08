@@ -38,6 +38,7 @@ def test_mercadona_candidates_keep_only_safe_published_links():
     first, second = rows
     assert first["url"] == "https://tienda.mercadona.es/product/22313/yogur-natural-hacendado-pack-6"
     assert first["format"] == "Pack-6 · 0,75 kg" and first["price"] == 1 and first["measure"] == "1,33 €/kg"
+    assert first["packaging"] == "Pack-6" and second["packaging"] == ""
     assert first["image_url"].startswith("https://prod-mercadona.imgix.net/")
     # Foreign share links and non-HTTPS images are replaced by the verified product route.
     assert second["url"] == "https://tienda.mercadona.es/product/20584" and second["image_url"] == "" and second["price"] is None
@@ -127,6 +128,19 @@ def test_unknown_pack_size_and_truncated_results_cannot_look_complete():
     results = mercadona_candidates({"hits": hits, "nbHits": 51})
     assert len(results) == 50 and all(not row["search_complete"] for row in results)
     assert all(row["pack_units"] is None for row in results)
+
+
+@pytest.mark.parametrize("reference_unit,selling_method,variable,expected", [
+    ("ud", 0, False, True), ("kg", 0, False, False),
+    ("ud", 1, False, False), ("ud", None, False, False), ("ud", 0, True, False),
+])
+def test_approximate_weight_keeps_an_explicit_fixed_piece_price(reference_unit, selling_method, variable, expected):
+    hit = {"id": "55108", "display_name": "Fuet espetec Hacendado", "packaging": "Peça", "is_variable_weight": variable,
+        "price_instructions": {"unit_price": "2.50", "unit_size": .24, "size_format": "kg", "approx_size": True,
+            "selling_method": selling_method, "reference_format": reference_unit}}
+    row = mercadona_candidates({"hits": [hit], "nbHits": 1})[0]
+    assert row["approximate"] and row["fixed_unit_price"] is expected
+    assert row["price"] == 2.50 and row["format"] == "Peça · 0,24 kg aprox."
 
 
 async def test_websocket_search_is_admin_only(hass, hass_ws_client, hass_read_only_user):

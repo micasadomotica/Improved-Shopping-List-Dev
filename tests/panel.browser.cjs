@@ -121,7 +121,7 @@ const hass={
     return ()=>listeners.delete(listener);
   }},
   callWS:async(msg)=>{
-    if(msg.type==='improved_shopping_list_dev/panel_version')return {version:'0.91.2'};
+    if(msg.type==='improved_shopping_list_dev/panel_version')return {version:'0.92.0'};
     (window.wsRequests??=[]).push(msg.type);
     if(msg.type.startsWith('improved_shopping_list_dev/routines/')){
       if(window.failRoutine)throw new Error('No se ha podido guardar la rutina');
@@ -3792,14 +3792,44 @@ async function checkAttentionIndicators(browser,url,errors){
 }
 
 async function checkPendingTicketFeatures(browser,url,errors){
-  const page=await browser.newPage();page.on('pageerror',error=>errors.push(error.message));await page.goto(url);
+  const page=await browser.newPage();page.on('pageerror',error=>errors.push(error.message));await page.goto(url,{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>window.testPanel?._versionNotice);
   await page.evaluate(async()=>{
     const panel=window.testPanel,original=panel._hass.callWS;window.featureCalls=[];window.searchMode='unique';
     panel._hass.callWS=async message=>{
       window.featureCalls.push(message);
-      if(message.type.endsWith('/panel_version'))return {version:'0.92.0'};
+      if(message.type.endsWith('/panel_version'))return {version:'0.93.0'};
       if(message.type.endsWith('/catalog/search_stores')){
+        if(window.searchMode==='powdered-cheese'){
+          const cheese={name:'Formatge en pols especial pasta barreja Hacendado',url:'https://tienda.mercadona.es/product/51151',reference_id:'51151',price:1.25,format:'Paquet · 0,15 kg',search_complete:true};
+          return {results:[{store:'mercadona',store_name:'Mercadona',candidates:[cheese,{...cheese,name:'Formatge en pols grana padano Hacendado',url:'https://tienda.mercadona.es/product/51146',reference_id:'51146',price:1.65}]}],browser:[]};
+        }
+        if(window.searchMode==='divertida'){
+          const chocolate={name:'Galetes Divertides xocolata amb llet Hacendado',url:'https://tienda.mercadona.es/product/52592',reference_id:'52592',price:1.80,pack_units:6,format:'Capsa · 0,251 kg',search_complete:true};
+          return {results:[{store:'mercadona',store_name:'Mercadona',candidates:message.query==='DIVERTIDA'?[{...chocolate,name:'Galetes Divertides amb cereals Hacendado',price:1.90,url:'https://tienda.mercadona.es/product/22688'},chocolate]:[]}],browser:[]};
+        }
+        if(window.searchMode==='coques'){
+          const corn={name:'Coquetes de blat de moro Hacendado',url:'https://tienda.mercadona.es/product/14158',reference_id:'14158',price:1.10,format:'Paquet · 0,12 kg',search_complete:true};
+          return {results:[{store:'mercadona',store_name:'Mercadona',candidates:message.query==='COQUES'?[{...corn,price:2.15,url:'https://tienda.mercadona.es/product/82908'},corn,{...corn,name:"Coquetes d'arròs Hacendado",url:'https://tienda.mercadona.es/product/14013',reference_id:'14013',format:'Paquet · 0,124 kg'}]:[]}],browser:[]};
+        }
+        if(window.searchMode==='fuet'){
+          const fuet={name:'Fuet espetec Hacendado',url:'https://tienda.mercadona.es/product/55108',reference_id:'55108',price:2.50,approximate:true,fixed_unit_price:true,format:'Peça · 0,24 kg aprox.',search_complete:true};
+          return {results:[{store:'mercadona',store_name:'Mercadona',candidates:message.query==='FUET'?[fuet]:[]}],browser:[]};
+        }
+        if(window.searchMode==='maxi'){
+          const turkey={name:'Maxi gall dindi Hacendado talls fins',url:'https://tienda.mercadona.es/product/22430',reference_id:'22430',price:2.95,packaging:'Paquet',format:'Paquet · 0,4 kg',search_complete:true};
+          return {results:[{store:'mercadona',store_name:'Mercadona',candidates:message.query==='MAXI'?[{...turkey,name:'Maxi york Hacendado talls fins',price:2.20,url:'https://tienda.mercadona.es/product/56115'},turkey,{...turkey,price:3.05,url:'https://tienda.mercadona.es/product/1'}]:[]}],browser:[]};
+        }
+        if(window.searchMode.startsWith('loin')){
+          const loin={name:'Llom embotit Hacendado talls',url:'https://tienda.mercadona.es/product/86444',reference_id:'86444',price:2.55,pack_units:4,format:'Pack de 4 · 0,15 kg',search_complete:true};
+          const candidates=message.query!=='LLOM'?[]:[{...loin,price:5.10,url:'https://tienda.mercadona.es/product/1'},...(window.searchMode==='loin-none'?[]:[loin]),...(window.searchMode==='loin-tie'?[{...loin,url:'https://tienda.mercadona.es/product/2'}]:[])];
+          if(window.searchMode==='loin-late'&&message.query==='LLOM')await new Promise(resolve=>window.releaseLoinSearch=resolve);
+          return {results:[{store:'mercadona',store_name:'Mercadona',candidates}],browser:[]};
+        }
+        if(window.searchMode==='ham'){
+          const ham={name:'Pernil serrà Incarlopsa talls',url:'https://tienda.mercadona.es/product/59124',reference_id:'59124',price:3.95,packaging:'Paquet',format:'Paquet · 0,24 kg',search_complete:true};
+          return {results:[{store:'mercadona',store_name:'Mercadona',candidates:[{...ham,price:2.45,url:'https://tienda.mercadona.es/product/59151',reference_id:'59151'},ham]}],browser:[]};
+        }
         if(window.searchMode.startsWith('milk')){
           const milk={name:window.testCatalogLanguage==='es'?'Leche semidesnatada Hacendado':'Llet semidesnatada Hacendado',url:'https://tienda.mercadona.es/product/10381',reference_id:'10381',price:4.98,pack_units:6,content_quantity:6,content_unit:'l',format:'Pack de 6 · 6 l',search_complete:true};
           return {results:[{store:'mercadona',store_name:'Mercadona',candidates:[{...milk,url:'https://tienda.mercadona.es/product/1',reference_id:'1',pack_units:1},milk,...(window.searchMode==='milk-tie'?[{...milk,url:'https://tienda.mercadona.es/product/2',reference_id:'2'}]:[])]}],browser:[]};
@@ -3809,9 +3839,20 @@ async function checkPendingTicketFeatures(browser,url,errors){
         if(window.searchMode==='delayed')await new Promise(resolve=>window.releaseSearch=resolve);
         return result;
       }
-      if(message.type.endsWith('/catalog/retrieve_option'))return {store:'mercadona',reference_id:message.url.split('/').pop(),url:message.url,name:message.url.endsWith('/10381')?(window.testCatalogLanguage==='es'?'Leche semidesnatada Hacendado':'Llet semidesnatada Hacendado'):'Salmón en salsa para perro',sale_mode:'package',unit_price:message.url.endsWith('/10381')?4.98:1.5,currency:'EUR',checked_at:Date.now()/1000};
-      if(message.type.endsWith('/mercadona_account/status'))return {connected:true,mail:{connected:true,username:'tickets@example.test',tickets:2},options:{catalog_language:window.testCatalogLanguage??'ca'}};
-      if(message.type.endsWith('/mercadona_account/options')){window.testCatalogLanguage=message.options.catalog_language;return {connected:true,mail:{connected:true,username:'tickets@example.test',tickets:2},options:{catalog_language:window.testCatalogLanguage}};}
+      if(message.type.endsWith('/catalog/retrieve_option')&&message.url.endsWith('/51151'))return {store:'mercadona',reference_id:'51151',url:message.url,name:'Formatge en pols especial pasta barreja Hacendado',sale_mode:'package',unit_price:1.25,currency:'EUR',checked_at:Date.now()/1000};
+      if(message.type.endsWith('/catalog/retrieve_option')&&message.url.endsWith('/52592'))return {store:'mercadona',reference_id:'52592',url:message.url,name:'Galetes Divertides xocolata amb llet Hacendado',sale_mode:'package',unit_price:1.80,currency:'EUR',checked_at:Date.now()/1000};
+      if(message.type.endsWith('/catalog/retrieve_option')&&message.url.endsWith('/14158'))return {store:'mercadona',reference_id:'14158',url:message.url,name:'Coquetes de blat de moro Hacendado',sale_mode:'package',unit_price:1.10,currency:'EUR',checked_at:Date.now()/1000};
+      if(message.type.endsWith('/catalog/retrieve_option')&&message.url.endsWith('/55108'))return {store:'mercadona',reference_id:'55108',url:message.url,name:'Fuet espetec Hacendado',sale_mode:'package',unit_price:2.50,currency:'EUR',checked_at:Date.now()/1000};
+      if(message.type.endsWith('/catalog/retrieve_option')&&message.url.endsWith('/22430'))return {store:'mercadona',reference_id:'22430',url:message.url,name:'Maxi gall dindi Hacendado talls fins',sale_mode:'package',unit_price:2.95,currency:'EUR',checked_at:Date.now()/1000};
+      if(message.type.endsWith('/catalog/retrieve_option'))return {store:'mercadona',reference_id:message.url.split('/').pop(),url:message.url,name:message.url.endsWith('/59124')?'Pernil serrà Incarlopsa talls':message.url.endsWith('/10381')?(window.testCatalogLanguage==='es'?'Leche semidesnatada Hacendado':'Llet semidesnatada Hacendado'):'Salmón en salsa para perro',sale_mode:'package',unit_price:message.url.endsWith('/59124')?3.95:message.url.endsWith('/10381')?4.98:1.5,currency:'EUR',checked_at:Date.now()/1000};
+      if(message.type.endsWith('/mercadona_account/status'))return {connected:true,mail:{connected:true,username:'tickets@example.test',tickets:2},options:{catalog_language:window.testCatalogLanguage??'ca',auto_link:window.testAutoLink??false}};
+      if(message.type.endsWith('/mercadona_account/options')){window.testCatalogLanguage=message.options.catalog_language??window.testCatalogLanguage;window.testAutoLink=message.options.auto_link??window.testAutoLink;return {connected:true,mail:{connected:true,username:'tickets@example.test',tickets:2},options:{catalog_language:window.testCatalogLanguage,auto_link:window.testAutoLink}};}
+      if(message.type.endsWith('/catalog/review_automatic')){const product=window.catalogProducts.find(p=>p.id===message.product_id);product.automatic_origin.reviewed=true;product.revision++;window.emitCatalog();return product;}
+      if(message.type.endsWith('/receipts/search_pending')){
+        const draft=structuredClone(document.querySelector('#ticket-price-test')._draft);
+        draft.products.push({id:'auto-milk',name:'Leche',unit:'uds',commercial_references:[]});
+        Object.assign(draft.receipt.lines.find(row=>row.id==='2'),{product_id:'auto-milk',matched:true,auto_linked:true});return draft;
+      }
       if(message.type.endsWith('/mercadona_account/recover_documents'))return {connected:true,mail:{connected:true,username:'tickets@example.test',tickets:2},documents:{downloaded:1,existing:1,missing:0}};
       if(message.type.endsWith('/mercadona_account/mail_connect'))return {connected:true,mail:{connected:true,username:'tickets@example.test',tickets:2},...(window.mailRecoveryFails?{warnings:[{action:'recover_documents',message:'No se ha podido abrir la carpeta del correo.'}]}:{documents:{downloaded:1,existing:1,missing:0}})};
       if(message.type.endsWith('/receipts/pdf'))return {pdf:btoa('%PDF-1.4 synthetic')};
@@ -3819,7 +3860,7 @@ async function checkPendingTicketFeatures(browser,url,errors){
     };
     await panel._versionNotice.check();
   });
-  const banner=page.locator('#panel-version-notice');await banner.waitFor({state:'visible'});assert.match(await banner.textContent(),/0.91.2.*0.92.0/);
+  const banner=page.locator('#panel-version-notice');await banner.waitFor({state:'visible'});assert.match(await banner.textContent(),/0.92.0.*0.93.0/);
   page.once('dialog',dialog=>dialog.dismiss());await banner.getByRole('button',{name:'Recargar panel'}).click();assert.equal(await page.evaluate(()=>Boolean(window.testPanel)),true);
   const open=()=>page.evaluate(()=>{void window.testPanel._createReceiptProduct('SALSA SALMO GOSSOS',{store:'mercadona',line:{description:'SALSA SALMO GOSSOS',count:2,unit_price:1.5,amount:3}});});
   const close=async()=>{await page.locator('isl-dev-catalog').locator('dialog').first().evaluate(dialog=>dialog.close());await page.waitForFunction(()=>!window.testPanel.shadowRoot.querySelector('isl-dev-catalog')._receiptCreate);};
@@ -3838,11 +3879,15 @@ async function checkPendingTicketFeatures(browser,url,errors){
   await close();await page.evaluate(()=>window.releaseSearch());
   assert.equal(await page.evaluate(()=>window.featureCalls.some(m=>m.url)),false);
   await page.evaluate(async()=>{
-    const {MercadonaAccountPanel}=await import('/mercadona-account.js?v=0.91.2');
+    const {MercadonaAccountPanel}=await import('/mercadona-account.js?v=0.92.0');
     const account=new MercadonaAccountPanel();document.body.append(account);account.hass=window.testPanel._hass;await account.activate();
   });
   const account=page.locator('isl-dev-mercadona-account');
   assert.equal(await account.locator('#catalog-language').inputValue(),'ca');
+  assert.equal(await account.locator('#auto-link').isChecked(),false);
+  await account.locator('#auto-link').check();await page.waitForFunction(()=>window.testAutoLink===true);
+  await page.evaluate(async()=>document.querySelector('isl-dev-mercadona-account').activate());
+  assert.equal(await account.locator('#auto-link').isChecked(),true);
   assert.match(await account.locator('#language-help').textContent(),/localidad.*catalán o castellano.*búsquedas/);
   const openMilk=()=>page.evaluate(()=>{window.featureCalls=[];const name=window.testCatalogLanguage==='es'?'LECHE SEMI P6':'LLET SEMI P6';void window.testPanel._createReceiptProduct(name,{store:'mercadona',line:{description:name,count:2,unit_price:4.98,amount:9.96}});});
   for(const language of ['ca','es']){
@@ -3858,11 +3903,128 @@ async function checkPendingTicketFeatures(browser,url,errors){
     assert.ok(calls.some(m=>m.url?.endsWith('/10381')));
     assert.equal(calls.some(m=>m.type.endsWith('/catalog/save')),false);
     assert.equal(await page.evaluate(()=>window.testPanel.shadowRoot.querySelector('isl-dev-catalog')._commercialReferences[0].name),language==='ca'?'Llet semidesnatada Hacendado':'Leche semidesnatada Hacendado');
+    assert.equal(await catalog.locator('#store-search-results').textContent(),'');
+    assert.equal(await catalog.locator('#store-search-status').textContent(),'');
+    assert.match(await catalog.locator('#option-lookup-status').textContent(),/Datos recuperados/);
+    await catalog.getByRole('button',{name:'Buscar en tiendas',exact:true}).click();
+    await catalog.locator('.search-candidate').nth(1).waitFor();
+    assert.equal(await catalog.locator('.search-candidate').count(),2);
+    assert.equal(await page.evaluate(()=>window.featureCalls.filter(m=>m.type.endsWith('/catalog/retrieve_option')).length),1);
+    assert.equal(await page.evaluate(()=>window.testPanel.shadowRoot.querySelector('isl-dev-catalog')._commercialReferences.length),1);
     await close();
   }
   await page.evaluate(()=>window.searchMode='milk-tie');await openMilk();
   await catalog.locator('.search-candidate').nth(2).waitFor();
   assert.equal(await page.evaluate(()=>window.featureCalls.some(m=>m.type.endsWith('/catalog/retrieve_option'))),false);
+  await close();
+  await page.evaluate(()=>{
+    window.searchMode='ham';window.featureCalls=[];
+    void window.testPanel._createReceiptProduct('PERNIL SERRÀ SOBRE',{store:'mercadona',line:{description:'PERNIL SERRÀ SOBRE',count:1,unit_price:3.95}});
+  });
+  await page.waitForFunction(()=>window.testPanel.shadowRoot.querySelector('isl-dev-catalog')._commercialReferences[0]?.last_price?.price===3.95);
+  assert.equal(await page.evaluate(()=>window.featureCalls.find(m=>m.type.endsWith('/catalog/search_stores')).query),'PERNIL SERRÀ');
+  assert.equal(await page.evaluate(()=>window.featureCalls.find(m=>m.type.endsWith('/catalog/retrieve_option')).url),'https://tienda.mercadona.es/product/59124');
+  assert.equal(await catalog.locator('#store-search-results').textContent(),'');
+  await catalog.getByRole('button',{name:'Buscar en tiendas',exact:true}).click();
+  await catalog.locator('.search-candidate').nth(1).waitFor();
+  assert.equal(await page.evaluate(()=>window.featureCalls.filter(m=>m.type.endsWith('/catalog/retrieve_option')).length),1);
+  assert.equal(await page.evaluate(()=>window.featureCalls.some(m=>m.type.endsWith('/catalog/save'))),false);
+  await close();
+  const openLoin=()=>page.evaluate(()=>{window.featureCalls=[];void window.testPanel._createReceiptProduct('LLOM EMPAPUSSAT',{store:'mercadona',line:{description:'LLOM EMPAPUSSAT',count:2,unit_price:2.55,amount:5.10}});});
+  for(const [mode,count] of [['loin',1],['loin-tie',2],['loin-none',0]]){
+    await page.evaluate(mode=>window.searchMode=mode,mode);await openLoin();
+    if(mode==='loin'){await page.waitForFunction(()=>window.testPanel.shadowRoot.querySelector('isl-dev-catalog')._commercialReferences[0]?.last_price?.price===1.5);await catalog.getByRole('button',{name:'Buscar en tiendas',exact:true}).click();}
+    await page.waitForFunction(()=>window.featureCalls.filter(m=>m.type.endsWith('/catalog/search_stores')).length>=2);
+    await catalog.locator('#store-search-status').filter({hasText:count?'Búsqueda ampliada':'No hay productos con el mismo precio'}).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.featureCalls.filter(m=>m.type.endsWith('/catalog/search_stores')).slice(0,2).map(m=>m.query)),['LLOM EMPAPUSSAT','LLOM']);
+    assert.equal(await catalog.locator('.search-candidate').count(),count);
+    assert.equal(await catalog.locator('.receipt-price-match').count(),count);
+    assert.equal(await page.evaluate(()=>window.featureCalls.some(m=>m.type.endsWith('/catalog/retrieve_option'))),mode==='loin');
+    if(count){
+      assert.doesNotMatch(await catalog.locator('#store-search-results').textContent(),/5,10/);
+      await catalog.locator('.search-candidate button').first().click();
+      await page.waitForFunction(()=>window.featureCalls.some(m=>m.type.endsWith('/catalog/retrieve_option')&&m.url.endsWith('/86444')));
+    }
+    await close();
+  }
+  await page.evaluate(()=>window.searchMode='loin-late');await openLoin();
+  await page.waitForFunction(()=>window.releaseLoinSearch);await close();await page.evaluate(()=>window.releaseLoinSearch());
+  assert.equal(await page.evaluate(()=>window.featureCalls.some(m=>m.type.endsWith('/catalog/retrieve_option'))),false);
+  await page.evaluate(()=>{
+    window.searchMode='maxi';window.featureCalls=[];
+    void window.testPanel._createReceiptProduct('MAXI PAVO FL',{store:'mercadona',line:{description:'MAXI PAVO FL',count:1,unit_price:2.95}});
+  });
+  await page.waitForFunction(()=>window.testPanel.shadowRoot.querySelector('isl-dev-catalog')._commercialReferences[0]?.last_price?.price===2.95);
+  assert.equal(await catalog.locator('.search-candidate').count(),0);
+  await catalog.getByRole('button',{name:'Buscar en tiendas',exact:true}).click();
+  await catalog.locator('#store-search-status').filter({hasText:'Búsqueda ampliada por «MAXI»'}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.featureCalls.filter(m=>m.type.endsWith('/catalog/search_stores')).slice(0,2).map(m=>m.query)),['MAXI PAVO FL','MAXI']);
+  assert.equal(await catalog.locator('.search-candidate').count(),1);
+  assert.match(await catalog.locator('.search-candidate').textContent(),/Maxi gall dindi.*0,4 kg.*2,95/);
+  assert.equal(await page.evaluate(()=>window.featureCalls.some(m=>m.type.endsWith('/catalog/retrieve_option'))),true);
+  await catalog.locator('.search-candidate button').click();
+  await page.waitForFunction(()=>window.testPanel.shadowRoot.querySelector('isl-dev-catalog')._commercialReferences[0]?.last_price?.price===2.95);
+  assert.equal(await page.evaluate(()=>window.featureCalls.find(m=>m.type.endsWith('/catalog/retrieve_option')).url),'https://tienda.mercadona.es/product/22430');
+  assert.equal(await page.evaluate(()=>window.featureCalls.some(m=>m.type.endsWith('/catalog/save'))),false);
+  await close();
+  await page.evaluate(()=>{
+    window.searchMode='fuet';window.featureCalls=[];
+    void window.testPanel._createReceiptProduct('FUET ESPETEC EXTRA',{store:'mercadona',line:{description:'FUET ESPETEC EXTRA',count:1,unit_price:2.50}});
+  });
+  await page.waitForFunction(()=>window.testPanel.shadowRoot.querySelector('isl-dev-catalog')._commercialReferences[0]?.last_price?.price===2.50);
+  assert.equal(await catalog.locator('.search-candidate').count(),0);
+  await catalog.getByRole('button',{name:'Buscar en tiendas',exact:true}).click();
+  await catalog.locator('#store-search-status').filter({hasText:'Búsqueda ampliada por «FUET»'}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.featureCalls.filter(m=>m.type.endsWith('/catalog/search_stores')).slice(0,2).map(m=>m.query)),['FUET ESPETEC EXTRA','FUET']);
+  assert.equal(await catalog.locator('.search-candidate').count(),1);
+  assert.match(await catalog.locator('.search-candidate').textContent(),/Fuet espetec.*0,24 kg aprox\..*2,50/);
+  assert.equal(await page.evaluate(()=>window.featureCalls.some(m=>m.type.endsWith('/catalog/retrieve_option'))),true);
+  await catalog.locator('.search-candidate button').click();
+  await page.waitForFunction(()=>window.testPanel.shadowRoot.querySelector('isl-dev-catalog')._commercialReferences[0]?.last_price?.price===2.50);
+  assert.equal(await page.evaluate(()=>window.featureCalls.find(m=>m.type.endsWith('/catalog/retrieve_option')).url),'https://tienda.mercadona.es/product/55108');
+  await close();
+  await page.evaluate(()=>{
+    window.searchMode='coques';window.featureCalls=[];
+    void window.testPanel._createReceiptProduct('COQUES BLAT D MORO',{store:'mercadona',line:{description:'COQUES BLAT D MORO',count:1,unit_price:1.10}});
+  });
+  await catalog.locator('#store-search-status').filter({hasText:'Búsqueda ampliada por «COQUES»'}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.featureCalls.filter(m=>m.type.endsWith('/catalog/search_stores')).map(m=>m.query)),['COQUES BLAT D MORO','COQUES']);
+  assert.equal(await catalog.locator('.search-candidate').count(),2);
+  assert.match(await catalog.locator('.search-candidate').first().textContent(),/Coquetes de blat de moro.*1,10/);
+  assert.match(await catalog.locator('.search-candidate').nth(1).textContent(),/Coquetes d'arròs.*1,10/);
+  assert.equal(await page.evaluate(()=>window.featureCalls.some(m=>m.type.endsWith('/catalog/retrieve_option'))),false);
+  await catalog.locator('.search-candidate button').first().click();
+  await page.waitForFunction(()=>window.testPanel.shadowRoot.querySelector('isl-dev-catalog')._commercialReferences[0]?.last_price?.price===1.10);
+  assert.equal(await page.evaluate(()=>window.featureCalls.find(m=>m.type.endsWith('/catalog/retrieve_option')).url),'https://tienda.mercadona.es/product/14158');
+  await close();
+  await page.evaluate(()=>{
+    window.searchMode='divertida';window.featureCalls=[];
+    void window.testPanel._createReceiptProduct('DIVERTIDA CHOC LLET',{store:'mercadona',line:{description:'DIVERTIDA CHOC LLET',count:1,unit_price:1.80}});
+  });
+  await page.waitForFunction(()=>window.testPanel.shadowRoot.querySelector('isl-dev-catalog')._commercialReferences[0]?.last_price?.price===1.80);
+  assert.equal(await catalog.locator('.search-candidate').count(),0);
+  await catalog.getByRole('button',{name:'Buscar en tiendas',exact:true}).click();
+  await catalog.locator('#store-search-status').filter({hasText:'Búsqueda ampliada por «DIVERTIDA»'}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.featureCalls.filter(m=>m.type.endsWith('/catalog/search_stores')).slice(0,2).map(m=>m.query)),['DIVERTIDA CHOC LLET','DIVERTIDA']);
+  assert.equal(await catalog.locator('.search-candidate').count(),1);
+  assert.match(await catalog.locator('.search-candidate').textContent(),/Galetes Divertides xocolata amb llet.*1,80/);
+  assert.equal(await page.evaluate(()=>window.featureCalls.some(m=>m.type.endsWith('/catalog/retrieve_option'))),true);
+  await catalog.locator('.search-candidate button').click();
+  await page.waitForFunction(()=>window.testPanel.shadowRoot.querySelector('isl-dev-catalog')._commercialReferences[0]?.last_price?.price===1.80);
+  assert.equal(await page.evaluate(()=>window.featureCalls.find(m=>m.type.endsWith('/catalog/retrieve_option')).url),'https://tienda.mercadona.es/product/52592');
+  await close();
+  await page.evaluate(()=>{
+    window.searchMode='powdered-cheese';window.featureCalls=[];
+    void window.testPanel._createReceiptProduct('FORMATGE RATLLAT POL',{store:'mercadona',line:{description:'FORMATGE RATLLAT POL',count:1,unit_price:1.25}});
+  });
+  await page.waitForFunction(()=>window.testPanel.shadowRoot.querySelector('isl-dev-catalog')._commercialReferences[0]?.last_price?.price===1.25);
+  assert.deepEqual(await page.evaluate(()=>window.featureCalls.filter(m=>m.type.endsWith('/catalog/search_stores')).map(m=>m.query)),['FORMATGE RATLLAT POL']);
+  assert.equal(await page.evaluate(()=>window.featureCalls.find(m=>m.type.endsWith('/catalog/retrieve_option')).url),'https://tienda.mercadona.es/product/51151');
+  assert.equal(await catalog.locator('.search-candidate').count(),0);
+  await catalog.getByRole('button',{name:'Buscar en tiendas',exact:true}).click();
+  await catalog.locator('.search-candidate').nth(1).waitFor();
+  assert.equal(await page.evaluate(()=>window.featureCalls.filter(m=>m.type.endsWith('/catalog/retrieve_option')).length),1);
+  assert.equal(await page.evaluate(()=>window.featureCalls.some(m=>m.type.endsWith('/catalog/save'))),false);
   await close();
   await account.getByRole('button',{name:'Recuperar PDF antiguos del correo'}).click();
   await account.locator('#status-note').filter({hasText:'PDF recuperados: 1. Ya guardados: 1. No encontrados: 0.'}).waitFor();
@@ -3877,14 +4039,14 @@ async function checkPendingTicketFeatures(browser,url,errors){
   assert.match(await account.locator('#mail-state').textContent(),/Conectado:/);
   assert.match(await account.locator('#status-note').textContent(),/Ticket digital conectado/);
   assert.equal(await account.locator('#mail-dialog').evaluate(dialog=>dialog.open),false);
-  await page.evaluate(async()=>{const {receiptPdfButton}=await import('/receipt-pdf.js?v=0.91.2');document.body.append(receiptPdfButton(window.testPanel._hass,{receipt_id:'synthetic'},true));});
+  await page.evaluate(async()=>{const {receiptPdfButton}=await import('/receipt-pdf.js?v=0.92.0');document.body.append(receiptPdfButton(window.testPanel._hass,{receipt_id:'synthetic'},true));});
   const popupPromise=page.waitForEvent('popup');await page.getByRole('button',{name:'Ver ticket PDF',exact:true}).click();const popup=await popupPromise;
   await page.waitForFunction(()=>window.featureCalls.some(m=>m.type.endsWith('/receipts/pdf')&&m.receipt_id==='synthetic'));
   await popup.waitForURL(/blob:/);await popup.close();
   await page.setViewportSize({width:360,height:800});assert.ok(await banner.evaluate(el=>el.scrollWidth<=el.clientWidth));
   await page.screenshot({path:'test-results/pending-ticket-features.png',fullPage:true});
   await page.evaluate(async()=>{
-    await import('/purchases-panel.js?v=0.91.2');
+    await import('/purchases-panel.js?v=0.92.0');
     const purchases=document.createElement('isl-dev-purchases');purchases.id='ticket-price-test';document.body.append(purchases);
     purchases.data={hass:window.testPanel._hass,active:false,pricesEnabled:true,history:[]};purchases._active=true;
     purchases.openPreview({token:'synthetic-prices',products:[{id:'p1',name:'Salsa para perro',unit:'uds',commercial_references:[]}],receipt:{store:'mercadona',store_name:'Mercadona',purchased_at:'2026-12-01T10:00:00',total:7.82,lines:[
@@ -3904,12 +4066,43 @@ async function checkPendingTicketFeatures(browser,url,errors){
   assert.equal(await normalized('4'),'Ticket: 0,254 kg × 5,60 €/kg · Total: 1,42 €');
   assert.equal(await normalized('5'),'Precio no disponible en el ticket');
   assert.equal(await normalized('6'),'Ticket: 0,00 €/ud.');
+  await prices.getByRole('button',{name:'Buscar productos pendientes',exact:true}).click();
+  await prices.locator('#linked-products-group summary').click();
+  await prices.locator('.review-line[data-line-id="2"]').getByText(/Vinculado automáticamente/).waitFor();
+  assert.equal(await page.evaluate(()=>document.querySelector('#ticket-price-test')._edits[0].product_id),'p1');
+  assert.equal(await page.evaluate(()=>window.featureCalls.some(m=>/receipts\/(confirm|reprocess|apply_list)$/.test(m.type))),false);
   for(const width of [320,1280]){
     await page.setViewportSize({width,height:900});
     assert.ok(await prices.locator('dialog').first().evaluate(dialog=>dialog.scrollWidth<=dialog.clientWidth+1));
     assert.ok(await prices.locator('.association-row').evaluateAll(rows=>rows.every(row=>row.scrollWidth<=row.clientWidth+1)));
   }
   await page.screenshot({path:'test-results/ticket-link-prices.png',fullPage:true});
+  await page.evaluate(()=>{const panel=document.querySelector('#ticket-price-test');panel._draft.reprocess=true;panel._draft.relink_line_ids=['2'];panel._step=2;panel._renderStep();});
+  await prices.locator('.reprocess-association').getByRole('button',{name:'Vincular producto para DOS ENVASES',exact:true}).click();
+  await prices.locator('#association-dialog').waitFor({state:'visible'});
+  await prices.locator('#association-dialog').evaluate(dialog=>dialog.close());
+  await prices.locator('dialog').first().evaluate(dialog=>dialog.close());
+  await page.evaluate(async()=>{
+    window.catalogProducts.push({id:'auto-milk',name:'Leche semidesnatada',revision:1,category:'',icon:'mdi:food',barcodes:[],nfc_tags:[],tags:[],store_links:{},
+      automatic_origin:{store:'mercadona',receipt_id:'synthetic',description:'LLET SEMI P6',purchased_at:'2026-12-01',reference_id:'10381',reviewed:false},
+      commercial_references:[{id:'mercadona:10381',store:'mercadona',reference_id:'10381',name:'Leche pack 6',content_quantity:6,content_unit:'l',last_price:{price:4.98},sale_mode:'package',active:true}]});window.emitCatalog();
+    const panel=window.testPanel;panel._switchView('catalog');
+  });
+  await catalog.locator('#view-suggestions').click();
+  await catalog.locator('#automatic-products-title').filter({hasText:'(1)'}).waitFor();
+  await catalog.locator('#automatic-products-group summary').click();
+  await catalog.getByRole('button',{name:'Revisar ficha',exact:true}).waitFor();
+  assert.match(await catalog.locator('#automatic-products').textContent(),/Mercadona.*LLET SEMI P6.*4,98/s);
+  for(const width of [320,1280]){
+    await page.setViewportSize({width,height:900});
+    assert.ok(await catalog.locator('#automatic-products').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  }
+  await catalog.getByRole('button',{name:'Revisar ficha',exact:true}).click();
+  await catalog.locator('#product-additional').waitFor({state:'visible'});
+  await catalog.locator('dialog').first().evaluate(dialog=>dialog.close());
+  await catalog.getByRole('button',{name:'Marcar como revisado',exact:true}).click();
+  await catalog.locator('#automatic-products-title').filter({hasText:'(0)'}).waitFor();
+  assert.equal(await page.evaluate(()=>window.catalogProducts.some(p=>p.id==='auto-milk')),true);
   await page.close();
 }
 

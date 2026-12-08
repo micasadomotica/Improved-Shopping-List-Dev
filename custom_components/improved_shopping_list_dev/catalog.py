@@ -20,7 +20,7 @@ from .product_translation import async_translate_name
 from .store_links import normalize_links
 from .community_data import fingerprint
 from .quantity_values import DEFAULT_PURCHASE, normalize_purchase, positive_quantity, purchase_defaults
-from .product_references import normalized_references, merge_reference, reference_from_line, gtin
+from .product_references import normalized_references, merge_reference, reference_from_line, matching_reference, gtin
 from .ean_links import enrich_product
 
 STORAGE_KEY = f"{DOMAIN}.catalog"
@@ -664,10 +664,20 @@ class Catalog:
             self._notify()
         return changed
 
-    async def async_save_product(self, data: dict[str, Any], *, from_suggestion: bool = False) -> dict[str, Any]:
+    async def async_save_product(self, data: dict[str, Any], *, from_suggestion: bool = False, receipt_origin=None) -> dict[str, Any]:
         """Persist before publishing, preserving the previous state on write failure."""
         product = normalize_product(data)
         async with self._lock:
+            if receipt_origin:
+                reference = product["commercial_references"][0]
+                for existing in self._products.values():
+                    match = matching_reference(existing, reference["store"], reference)
+                    if match:
+                        if match.get("active", True):
+                            return deepcopy(existing)
+                        raise CatalogError("La alternativa fue desvinculada. Revisa el ticket.", "conflict")
+                if any(normalized_name(existing["name"]) == normalized_name(product["name"]) for existing in self._products.values()):
+                    raise CatalogError("Ya hay un producto con ese nombre. Revisa su vinculación.", "conflict")
             if from_suggestion:
                 for existing in self._products.values():
                     if normalized_name(existing["name"]) == normalized_name(product["name"]):
@@ -738,6 +748,8 @@ class Catalog:
                        for item in self._products.values()):
                     raise CatalogError("Ya existe un producto con uno de esos códigos.", "duplicate_barcode" if kind == "barcode" else "duplicate_nfc")
             product["season_months"] = list((current or {}).get("season_months", []))
+            if (current or {}).get("automatic_origin") or receipt_origin:
+                product["automatic_origin"] = deepcopy((current or {}).get("automatic_origin") or receipt_origin)
             # Translation is server-owned metadata; old clients cannot erase it.
             product["community_fields"] = deepcopy((current or {}).get("community_fields", {}))
             community = getattr(self, "community", None)
@@ -746,7 +758,7 @@ class Catalog:
             product["name_en"] = (
                 current["name_en"]
                 if current and current.get("name_en") and normalized_name(current["name"]) == normalized_name(product["name"])
-                else shared_translation or await async_translate_name(self.hass, product["name"])
+                else shared_translation or ("" if receipt_origin else await async_translate_name(self.hass, product["name"]))
             )
             if shared_translation and product["name_en"] == shared_translation:
                 product["community_fields"]["name_en"] = fingerprint(shared_translation)
@@ -777,6 +789,21 @@ class Catalog:
             })
             updated = {**self._products, product["id"]: product}
             await self._persist(updated, self._categories)
+        self._notify()
+        return deepcopy(product)
+
+    async def async_review_automatic(self, product_id, revision):
+        async with self._lock:
+            current = self._products.get(product_id)
+            if not current or current["revision"] != revision:
+                raise CatalogError("El producto ha cambiado. Actualiza el catálogo.", "conflict")
+            product = deepcopy(current)
+            if not product.get("automatic_origin"):
+                raise CatalogError("El producto no fue creado automáticamente.")
+            product["automatic_origin"]["reviewed"] = True
+            product["revision"] += 1
+            product["updated_at"] = datetime.now(UTC).isoformat()
+            await self._persist({**self._products, product_id:product}, self._categories)
         self._notify()
         return deepcopy(product)
 

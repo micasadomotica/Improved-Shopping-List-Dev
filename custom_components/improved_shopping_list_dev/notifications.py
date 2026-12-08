@@ -61,7 +61,8 @@ class NotificationManager:
         candidates = self._catalog_candidates(self.settings.snapshot, require_available=False) or []
         history = getattr(self.stock, "receipts", {}).get("history", {})
         now=dt_util.utcnow()
-        return {"catalog_new": len(candidates),
+        automatic = sum(bool(p.get("automatic_origin") and not p["automatic_origin"].get("reviewed")) for p in (self.catalog.snapshot["products"] if self.catalog else []))
+        return {"catalog_new": len(candidates) + automatic,
                 "low_stock": sum(bool(stock_needs_reorder(item)) for item in self.stock.snapshot["items"]),
                 "purchases": sum(recent_pending_purchase(receipt,now) for receipt in history.values())}
 

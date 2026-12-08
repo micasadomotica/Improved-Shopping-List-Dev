@@ -32,9 +32,17 @@ Una única coincidencia comprobada permite recuperar la ficha; los empates, form
 
 **Crear producto** abre directamente Alternativas e inicia la búsqueda con la descripción de la línea y su tienda. Mercadona usa el almacén del código postal configurado. Se compara el precio de una unidad o envase, en céntimos, con los resultados de búsqueda. No se usa el total de varias unidades ni se compara con un precio por kilo.
 
-Solo se recupera una ficha automáticamente si hay una única coincidencia de precio, los términos de la descripción son compatibles y la búsqueda no está truncada. Se reconocen algunas equivalencias habituales entre catalán y castellano, como «salmó/salmón» y «gossos/perro». Si hay varios precios iguales, una descripción abreviada que no se puede validar, una compra al peso o un precio distinto, las opciones quedan visibles para elegir **Usar**. Las tiendas que solo permiten buscar en su web conservan ese enlace manual.
+Desde la 0.92.0, el editor recupera una ficha si hay una única coincidencia de precio y formato compatible y la búsqueda no está truncada. Si la consulta completa no devuelve productos, se reintenta una vez con la primera palabra y solo se muestran los resultados con el mismo precio. Si hay empate, se elige con **Usar**. Al recuperar una ficha se ocultan los demás resultados; **Buscar en tiendas** los vuelve a mostrar. Las tiendas que solo permiten buscar en su web conservan ese enlace manual.
 
 La recuperación rellena una alternativa en el borrador. Puedes cambiarla antes de **Guardar producto**. No confirma el ticket ni actualiza Stock o Lista por sí sola.
+
+## Vinculación automática y revisión del catálogo (desde 0.92.0)
+
+En **Ajustes → Mercadona → Cuenta**, activa **Buscar y vincular productos automáticamente** si quieres que las importaciones busquen las líneas desconocidas. Está desactivado por defecto y funciona también con PDF subidos manualmente. Para guardar sin intervención, además del precio y el formato se comprueba la descripción. Un precio coincidente en una búsqueda amplia no basta. Se reutilizan las referencias conocidas y se recuerdan las asociaciones para próximos tickets.
+
+Los productos nuevos se guardan en el catálogo y aparecen en **Catálogo → Pendiente → Productos creados automáticamente pendientes de revisión**, con su tienda, descripción y fecha del ticket, alternativa y precio. **Revisar ficha** abre el editor; **Marcar como revisado** retira el aviso y conserva el producto. El origen privado del ticket no se incluye en las exportaciones comunitarias.
+
+En un ticket abierto, **Buscar productos pendientes** permite repetir la búsqueda, también para compras antiguas, conservando las selecciones manuales. Las vinculaciones automáticas nuevas se pueden corregir antes de guardar. Buscar y marcar productos como revisados no modifica Stock ni Lista. La confirmación de compras sigue su ajuste independiente: manual por defecto o automática para las líneas reconocidas y con cantidades válidas.
 
 ## Panel cargado antes de actualizar
 

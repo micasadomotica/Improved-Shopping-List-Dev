@@ -1,5 +1,5 @@
-import { installDialogCloseButtons } from "./dialog-controls.js?v=0.91.2";
-import { installToggleStyles } from "./toggle-styles.js?v=0.91.2";
+import { installDialogCloseButtons } from "./dialog-controls.js?v=0.92.0";
+import { installToggleStyles } from "./toggle-styles.js?v=0.92.0";
 
 const READER_ACTION_LABELS = {none:"Sin acción", add_list:"Añadir a la lista", stock_remove:"Quitar del stock", stock_add:"Añadir al stock", add_catalog:"Añadir al catálogo"};
 

@@ -1,5 +1,5 @@
-import { installDialogCloseButtons } from "./dialog-controls.js?v=0.91.2";
-import { installToggleStyles } from "./toggle-styles.js?v=0.91.2";
+import { installDialogCloseButtons } from "./dialog-controls.js?v=0.92.0";
+import { installToggleStyles } from "./toggle-styles.js?v=0.92.0";
 
 export const MERCADONA_LINKS = Object.freeze({
   gmailSignup: "https://accounts.google.com/signup",
@@ -51,6 +51,7 @@ export class MercadonaAccountPanel extends HTMLElement {
     <p id="language-help" class="warning">Según tu localidad, el ticket digital puede venir en catalán o castellano. El idioma elegido afecta a las búsquedas y a las fichas recuperadas. Selecciona el que aparece en tus tickets; este ajuste no cambia el idioma del PDF de Mercadona.</p>
     <div class="account-options"><div><label>Recuperar compras de los últimos 12 meses<input id="history-enabled" type="checkbox" role="switch" aria-describedby="history-help"></label><p id="history-help" class="option-help">Incorpora a Analítica → Compras las fechas e importes de los tickets digitales de los últimos 12 meses. Revisar sus tickets es opcional.</p></div>
       <div><label>Descargar ticket automáticamente<input id="auto-ticket" type="checkbox" role="switch" aria-describedby="auto-help"></label><p id="auto-help" class="option-help">Después de marcar productos como comprados, revisa el buzón como máximo una vez al día y guarda el último ticket pendiente de revisión, sin modificar stock ni precios.</p></div></div>
+    <div class="account-options"><div><label>Buscar y vincular productos automáticamente<input id="auto-link" type="checkbox" role="switch" aria-describedby="auto-link-help"></label><p id="auto-link-help" class="option-help">Al importar un ticket, busca las líneas sin vincular. Guarda las coincidencias claras y crea los productos que falten en Catálogo → Pendiente para revisarlos. Las dudas quedan pendientes. Stock y Lista siguen el ajuste de confirmación de compras.</p></div></div>
     <section class="source" aria-labelledby="mail-title"><div class="source-head"><h3 id="mail-title">Ticket digital (compras en tienda)</h3></div><p id="mail-state" class="source-state"></p>
       <div class="actions"><button id="mail-recover-pdfs" type="button" hidden>Recuperar PDF antiguos del correo</button><button id="mail-disconnect" type="button" class="danger" hidden>Desconectar</button><button id="mail-setup" type="button" class="primary">Configurar ticket digital</button></div><p class="option-help">Recuperar PDF busca los originales de las compras guardadas. No vuelve a confirmar compras ni cambia Stock o Lista.</p></section>
     <section class="source" aria-labelledby="online-title"><div class="source-head"><h3 id="online-title">Tienda online (tienda.mercadona.es)</h3></div><p id="online-state" class="source-state"></p>
@@ -104,6 +105,7 @@ export class MercadonaAccountPanel extends HTMLElement {
     r.querySelector("#online-refresh").addEventListener("click",()=>void this._action("online_orders"));
     r.querySelector("#mail-provider").addEventListener("change",()=>this._render());
     r.querySelector("#catalog-language").addEventListener("change",()=>void this._action("options",{options:{catalog_language:r.querySelector("#catalog-language").value}}));
+    r.querySelector("#auto-link").addEventListener("change",()=>void this._action("options",{options:{auto_link:r.querySelector("#auto-link").checked}}));
     r.querySelector("#mail-username").addEventListener("input",()=>this._render());
     for(const [id,key] of [["history-enabled","history_enabled"],["auto-ticket","auto_ticket"]])r.querySelector("#"+id).addEventListener("change",()=>void this._action("options",{options:{history_enabled:false,auto_ticket:false,...this._status.options,[key]:r.querySelector("#"+id).checked}}));
     r.querySelector("#mail-form").addEventListener("submit",event=>{event.preventDefault();const provider=r.querySelector("#mail-provider").value,password=r.querySelector("#mail-password").value;r.querySelector("#mail-password").value="";
@@ -140,6 +142,7 @@ export class MercadonaAccountPanel extends HTMLElement {
     if(!this._built)return;const r=this.shadowRoot,s=this._status,mail=s.mail??{},online=s.online??{},locked=this._busy||this._hass?.user?.is_admin!==true;
     r.querySelectorAll("button,input,select").forEach(el=>el.disabled=locked);
     r.querySelector("#catalog-language").value=s.options?.catalog_language??"ca";
+    r.querySelector("#auto-link").checked=Boolean(s.options?.auto_link);
     for(const [id,key] of [["history-enabled","history_enabled"],["auto-ticket","auto_ticket"]]){const input=r.querySelector("#"+id);input.checked=Boolean(s.options?.[key]);input.disabled=locked||!s.connected;}
     r.querySelector("#mail-state").textContent=mail.connected?`Conectado: ${mail.username} · ${mail.tickets===1?"1 ticket encontrado":`${mail.tickets??0} tickets encontrados`}`:"Sin conectar. Lee los tickets en PDF que Mercadona envía al correo tras pagar con la tarjeta asociada.";
     r.querySelector("#mail-setup").textContent=mail.connected?"Cambiar conexión":"Configurar ticket digital";r.querySelector("#mail-disconnect").hidden=!mail.connected;
@@ -152,7 +155,7 @@ export class MercadonaAccountPanel extends HTMLElement {
     r.querySelector("#mail-password-note").textContent=reuse?"Déjala vacía para mantener la contraseña guardada.":other?"":"Pega las 16 letras; los espacios se eliminan automáticamente.";
     r.querySelector("#mail-progress").textContent=this._pending==="mail_connect"?"Comprobando el buzón y recuperando los PDF que faltan…":"";
     r.querySelector("#online-progress").textContent=this._pending==="login"?"Conectando con Mercadona…":"";
-    r.querySelector("#status-note").textContent=this._pending==="online_orders"?"Consultando pedidos…":this._pending==="options"&&s.options?.history_enabled===false?"Buscando tickets en el correo…":this._notice||"";
+    r.querySelector("#status-note").textContent=this._pending==="online_orders"?"Consultando pedidos…":this._pending==="options"?"Guardando ajustes…":this._notice||"";
     if(this._pending==="recover_documents")r.querySelector("#status-note").textContent="Buscando los PDF antiguos en el correo y enlazándolos con las compras guardadas…";
     for(const [id,text] of [["status-error",this._error],["mail-error",this._dialogError],["online-error",this._dialogError]]){const node=r.querySelector("#"+id);node.textContent=text||"";node.hidden=!text;}
   }

@@ -24,6 +24,7 @@ from .product_references import content, format_observation, reference_key, matc
 from .receipt_quantities import purchase_quantity, price_from_option, estimated_quantity, weight_format, weight_purchase, receipt_catalog_price, lookup_paused, measure_price, stock_quantity
 from .receipt_estimates import ReceiptEstimates, estimate_key
 from .receipt_documents import ReceiptDocuments
+from .receipt_autolink import ReceiptAutoLink
 
 
 def converted_quantity(line, unit):
@@ -42,11 +43,12 @@ def converted_quantity(line, unit):
     return None
 
 
-class ReceiptManager(ReceiptShopping):
+class ReceiptManager(ReceiptShopping, ReceiptAutoLink):
     def __init__(self, hass, stock, automation, prices):
         self.hass, self.stock, self.automation, self.prices = hass, stock, automation, prices
         self._drafts = {}
         self._parse_lock = asyncio.Lock()
+        self._autolink_lock = asyncio.Lock()
         self._quantity_cache=ReceiptEstimates(hass)
         self.documents = ReceiptDocuments(hass)
 
@@ -369,6 +371,12 @@ class ReceiptManager(ReceiptShopping):
             choices=self._choices(receipt["store"])
             for line in receipt["lines"]:
                 product=next((product for product in choices if product["id"]==line.get("product_id")),None)
+                if not product and not line.get("discarded"):
+                    alias = self.stock.receipts["aliases"].get(receipt["store"]+":"+normalized_name(line["description"]))
+                    product = next((p for p in choices if alias and p["id"] == alias["product_id"]), None)
+                    if product:
+                        if alias.get("automatic"):line["auto_linked"] = True
+                        if alias.get("reference_id"):line["reference_id"] = alias["reference_id"]
                 quantity,unit=inferred_content(line)
                 if quantity is not None:
                     line["pack_quantity"],line["pack_unit"]=content(quantity,unit)
@@ -378,7 +386,8 @@ class ReceiptManager(ReceiptShopping):
                 raise CatalogError("Hay demasiados tickets pendientes de revisar. Espera unos minutos.")
             token=str(uuid4())
             self._drafts[token]={"owner":owner,"expires":time.time()+1800,"receipt":receipt,"products":choices,"reprocess_original":deepcopy(saved)}
-            return {"token":token,"receipt":deepcopy(receipt),"products":choices,"purchases":[],"reprocess":True,"warning":warning}
+            return {"token":token,"receipt":deepcopy(receipt),"products":choices,"purchases":[],"reprocess":True,"warning":warning,
+                    "relink_line_ids":[line["id"] for line in saved["lines"] if not line.get("product_id")]}
         if not saved.get("pending_review"):
             raise CatalogError("El ticket pendiente ya no está disponible.")
         receipt=deepcopy(saved)
@@ -421,8 +430,14 @@ class ReceiptManager(ReceiptShopping):
                 product_id=selection.get("product_id",line.get("product_id",""))
                 if not isinstance(product_id,str):
                     raise CatalogError("La vinculación no es válida.")
-                if line.get("product_id") and any(p["id"]==line["product_id"] for p in self.stock.catalog.products) and product_id!=line["product_id"]:
+                original_line=next(row for row in original["lines"] if row["id"]==line["id"])
+                if original_line.get("product_id") and any(p["id"]==original_line["product_id"] for p in self.stock.catalog.products) and product_id!=original_line["product_id"]:
                     raise CatalogError("Conserva la vinculación original al reprocesar este ticket.")
+                if line.get("auto_linked") and product_id!=line.get("product_id"):
+                    for field in ("reference_id", "url", "auto_linked", "product_id"):
+                        line.pop(field,None)
+                    data["aliases"].pop(receipt["store"]+":"+normalized_name(line["description"]),None)
+                    line["matched"]=False
                 product=next((product for product in self.stock.catalog.products if product["id"]==product_id),None)
                 if product_id and not product:
                     raise CatalogError("El producto vinculado ya no existe.","conflict")
@@ -689,6 +704,12 @@ class ReceiptManager(ReceiptShopping):
             product = next((p for p in self.stock.catalog.products if p["id"] == selection["product_id"]),None)
             if selection["product_id"] and not product:
                 raise CatalogError("Un producto del catálogo ha cambiado. Revisa su vinculación.","conflict")
+            if line.get("auto_linked") and line.get("product_id") != selection["product_id"]:
+                # An automatically discovered store identity must not be assigned
+                # to a different product when the user corrects the suggestion.
+                for field in ("reference_id", "url", "auto_linked"):
+                    line.pop(field, None)
+                line["auto_link_rejected"] = True
             result.append((line,product))
         return result
 
@@ -699,6 +720,7 @@ class ReceiptManager(ReceiptShopping):
             data["aliases"][key] = {"product_id":product["id"],"per_unit":None,"unit":""}
         if line.get("reference_id"):
             data["aliases"][key]["reference_id"] = line["reference_id"]
+        data["aliases"][key].pop("automatic", None)
 
     async def async_link(self, token, owner, selections):
         draft = self._draft(token,owner)
@@ -712,6 +734,8 @@ class ReceiptManager(ReceiptShopping):
                         line.pop(field,None)
             data = deepcopy(self.stock.receipts)
             for line,product in linked:
+                if line.get("auto_link_rejected"):
+                    data["aliases"].pop(draft["receipt"]["store"]+":"+normalized_name(line["description"]), None)
                 if product:
                     self._remember_alias(data,draft["receipt"]["store"],line,product)
             await self.stock.catalog.async_bind_receipt_eans([(product["id"], line.get("ean", "")) for line, product in linked if product],
@@ -819,19 +843,22 @@ class ReceiptManager(ReceiptShopping):
         await self.automation.async_check()
         choices = self._choices(receipt["store"])
         for line in receipt["lines"]:
-            eligible=[p for p in choices if not ((ref:=matching_reference(p,receipt["store"],line)) and ref.get("active") is False)]
             alias = self.stock.receipts["aliases"].get(receipt["store"]+":"+normalized_name(line["description"]))
+            identity={**line, **({"reference_id":alias["reference_id"]} if alias and alias.get("reference_id") and not line.get("reference_id") else {})}
+            eligible=[p for p in choices if not ((ref:=matching_reference(p,receipt["store"],identity)) and ref.get("active") is False)]
             ean = line.get("ean", "")
             ean_product = next((p for p in eligible if ean and any(code.isascii() and code.isdigit() and code.zfill(14) == ean.zfill(14) for code in p["barcodes"])), None)
-            product = ean_product or next((p for p in eligible if alias and p["id"] == alias["product_id"]),None)
-            if ean_product and alias and alias["product_id"] != ean_product["id"]:
+            reference_products=[p for p in eligible if line.get("reference_id") and matching_reference(p,receipt["store"],line)]
+            reference_product=reference_products[0] if len(reference_products)==1 else None
+            product = ean_product or reference_product or next((p for p in eligible if alias and p["id"] == alias["product_id"]),None)
+            if (ean_product or reference_product) and alias and alias["product_id"] != product["id"]:
                 alias = None
             if not product:
                 alias = None
             exact = next((p for p in eligible if normalized_name(p["name"]) == normalized_name(line["description"])),None)
             ranked = sorted(eligible,key=lambda p:SequenceMatcher(None,normalized_name(p["name"]),normalized_name(line["description"])).ratio(),reverse=True)
             product = product or exact or (ranked[0] if ranked and SequenceMatcher(None,normalized_name(ranked[0]["name"]),normalized_name(line["description"])).ratio() >= .45 else None)
-            line.update(product_id=product["id"] if product else "", matched=bool(ean_product or alias or exact), quantity=None,
+            line.update(product_id=product["id"] if product else "", matched=bool(ean_product or reference_product or alias or exact), quantity=None,
                 unit=product["unit"] if product else "uds", stock_id=product["stock_id"] if product else "")
             if product:
                 from .receipt_quantities import SCALES
@@ -840,6 +867,17 @@ class ReceiptManager(ReceiptShopping):
                 recovered=converted_quantity(line,product["unit"]) if purchased is not None and source and target and source[0]==target[0] else None
                 line["quantity"] = recovered if recovered is not None else product["refill_quantity"]
             line["replenish"] = bool(line["matched"] and line["stock_id"] and line["quantity"] is not None)
+            if alias:
+                if alias.get("automatic"):line["auto_linked"] = True
+                if alias.get("reference_id"):line["reference_id"] = alias["reference_id"]
+        await self._auto_link_lines(receipt)
+        choices = self._choices(receipt["store"])
+        for line in receipt["lines"]:
+            if line.get("auto_linked"):
+                product = next((p for p in choices if p["id"] == line.get("product_id")), None)
+                if product:
+                    quantity = converted_quantity(line, product["unit"])
+                    line.update(unit=product["unit"], quantity=quantity, stock_id=product["stock_id"], replenish=bool(quantity and product["stock_id"]))
         token = str(uuid4())
         self._drafts = {key:value for key,value in self._drafts.items() if value["expires"] > time.time()}
         if len(self._drafts) >= 10:
@@ -914,6 +952,9 @@ class ReceiptManager(ReceiptShopping):
             if any(not isinstance(selection,dict) for selection in selections):
                 raise CatalogError("Las líneas seleccionadas no son válidas.")
             self._links(receipt,[{key:selection.get(key) for key in ("id","product_id")} for selection in selections])
+            for line in receipt["lines"]:
+                if line.get("auto_link_rejected"):
+                    data["aliases"].pop(receipt["store"]+":"+normalized_name(line["description"]),None)
             for selection in selections:
                 if set(selection)-{"save_price","unit","pack_quantity","pack_unit","quantity_edited","manual_measure_price","defer","discarded"} != {"id","product_id","replenish","quantity","purchase_id"}:
                     raise CatalogError("Las líneas seleccionadas no son válidas.")
@@ -978,8 +1019,9 @@ class ReceiptManager(ReceiptShopping):
                         raise CatalogError("Las líneas del mismo producto deben corresponder a la misma reposición.")
                     group["quantity"] = quantity_value(round(group["quantity"]+quantity,3),positive=True)
                     line.update(replenished=True, quantity=quantity, unit=stock["unit"])
-                    data["aliases"][receipt["store"]+":"+normalized_name(line["description"])] = {
-                        "product_id":product["id"], "per_unit":quantity/line["count"], "unit":stock["unit"]}
+                    self._remember_alias(data,receipt["store"],line,product)
+                    data["aliases"][receipt["store"]+":"+normalized_name(line["description"])].update(
+                        per_unit=quantity/line["count"], unit=stock["unit"])
                 elif product:
                     self._remember_alias(data,receipt["store"],line,product)
             for item_id, group in groups.items():

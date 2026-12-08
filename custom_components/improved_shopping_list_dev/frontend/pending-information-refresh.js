@@ -1,4 +1,4 @@
-import { installDialogCloseButtons } from './dialog-controls.js?v=0.91.2';
+import { installDialogCloseButtons } from './dialog-controls.js?v=0.92.0';
 const PREFIX='improved_shopping_list_dev/catalog/refresh_pending/';
 
 class PendingInformationRefresh extends HTMLElement {

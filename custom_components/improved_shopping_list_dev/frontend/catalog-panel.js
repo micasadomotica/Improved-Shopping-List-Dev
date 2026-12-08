@@ -1,15 +1,15 @@
-import { ReplenishmentEditor, replenishmentMarkup } from './replenishment-editor.js?v=0.91.2';
-import { receiptSearchChoice, receiptSearchDetails } from './receipt-product-search.js?v=0.91.2';
+import { ReplenishmentEditor, replenishmentMarkup } from './replenishment-editor.js?v=0.92.0';
+import { receiptSearchChoice, receiptSearchDetails, receiptSearchFallback, receiptPriceMatches } from './receipt-product-search.js?v=0.92.0';
 const priceValue=value=>value==null||value===''?'':Number(Number(value).toFixed(2));
-import { purchaseQuantity, quantityLabel } from "./quantity-client.js?v=0.91.2";
-import { referenceContentControls, barcodeIdentity, validReferenceContent, validReferenceFormat, weightFormat, pendingProductInformation } from "./reference-formats.js?v=0.91.2";
-import { installDialogCloseButtons } from "./dialog-controls.js?v=0.91.2";
-import { CatalogSession } from "./catalog-client.js?v=0.91.2";
-import { matchCatalogProducts } from "./product-matching.js?v=0.91.2";
-import "./category-panel.js?v=0.91.2";
-import "./recipe-editor.js?v=0.91.2";
-import "./icon-picker.js?v=0.91.2";
-import { imageSource, normalizedName, productNameKey, cachedProductPrice, productPriceLabel, storeProductLink, storeFromProductUrl } from "./product-display.js?v=0.91.2";
+import { purchaseQuantity, quantityLabel } from "./quantity-client.js?v=0.92.0";
+import { referenceContentControls, barcodeIdentity, validReferenceContent, validReferenceFormat, weightFormat, pendingProductInformation } from "./reference-formats.js?v=0.92.0";
+import { installDialogCloseButtons } from "./dialog-controls.js?v=0.92.0";
+import { CatalogSession } from "./catalog-client.js?v=0.92.0";
+import { matchCatalogProducts } from "./product-matching.js?v=0.92.0";
+import "./category-panel.js?v=0.92.0";
+import "./recipe-editor.js?v=0.92.0";
+import "./icon-picker.js?v=0.92.0";
+import { imageSource, normalizedName, productNameKey, cachedProductPrice, productPriceLabel, storeProductLink, storeFromProductUrl } from "./product-display.js?v=0.92.0";
 export { imageSource, normalizedName, productNameKey, cachedProductPrice };
 
 const MONTHS = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
@@ -236,6 +236,10 @@ class ImprovedShoppingCatalog extends HTMLElement {
         .pending-information-missing { display:block;margin-top:5px;font-size:13px;line-height:1.5;color:var(--secondary-text-color,#63766b); }
         .suggestion h2 { flex:1; font-size:17px; overflow-wrap:anywhere; min-width:0; }
         .suggestion .actions { margin:0; flex-shrink:0; }
+        #automatic-products { display:grid;gap:12px; }
+        #automatic-products .suggestion { flex-wrap:wrap; }
+        #automatic-products .suggestion>div { flex-basis:100%!important; }
+        #automatic-products button { white-space:normal;max-width:100%; }
         .suggestion .actions button { flex:0 0 40px; width:40px; min-height:40px; padding:8px; }
         .suggestion .actions .danger { background:#d32f2f; color:#fff; border:0; }
         .suggestion .actions .link { background:#1976d2; color:#fff; border:0; }
@@ -615,6 +619,10 @@ class ImprovedShoppingCatalog extends HTMLElement {
             <summary><ha-icon icon="mdi:text-box-edit-outline" aria-hidden="true"></ha-icon><span id="pending-information-title" class="suggestion-title">Productos pendientes de información (0)</span></summary>
             <div class="suggestion-content"><div id="pending-information-products" class="suggestions"></div><p id="pending-information-empty" class="helper" hidden>No hay productos con información pendiente.</p></div>
           </details>
+          <details id="automatic-products-group" class="suggestion-group">
+            <summary><ha-icon icon="mdi:auto-fix" aria-hidden="true"></ha-icon><span id="automatic-products-title" class="suggestion-title">Productos creados automáticamente pendientes de revisión (0)</span></summary>
+            <div class="suggestion-content"><div id="automatic-products" class="suggestions"></div><p id="automatic-products-error" class="helper" role="alert"></p></div>
+          </details>
         </div>
       </section>
       <isl-dev-recipe-editor></isl-dev-recipe-editor>
@@ -737,6 +745,7 @@ class ImprovedShoppingCatalog extends HTMLElement {
     root.querySelector("#season-add-dialog").addEventListener("cancel", event => { if (this._seasonBusy) event.preventDefault(); });
     root.querySelector("#view-suggestions").addEventListener("click", () => this._switchView("suggestions"));
     root.querySelector("#pending-information-group").addEventListener("toggle",()=>this._renderPendingInformation());
+    root.querySelector("#automatic-products-group").addEventListener("toggle",()=>this._renderAutomaticProducts());
     root.querySelector("isl-dev-categories").onSave = category => this._catalog.saveCategory(category);
     root.querySelector("isl-dev-categories").onDelete = category => this._catalog.deleteCategory(category);
     root.querySelector("isl-dev-categories").onClose = () => root.querySelector("#new-catalog-category").focus();
@@ -1033,8 +1042,32 @@ class ImprovedShoppingCatalog extends HTMLElement {
     root.querySelector("#scan-suggestions-title").textContent = `Productos escaneados (${pending.length})`;
     root.querySelector("#view-suggestions").hidden=false;
     this._renderPendingInformation();
+    this._renderAutomaticProducts();
     root.querySelector("#list-suggestions-empty").hidden = suggestions.length > 0 || this._catalog.loading || Boolean(this._catalog.error);
     root.querySelector("#scan-suggestions-empty").hidden = pending.length > 0 || Boolean(this._readers?.loading) || Boolean(this._readers?.error);
+  }
+
+  _renderAutomaticProducts(){
+    if(!this._built||!this._catalog)return;
+    const root=this.shadowRoot,group=root.querySelector('#automatic-products-group'),container=root.querySelector('#automatic-products');
+    const pending=this._catalog.products.filter(p=>p.automatic_origin&&!p.automatic_origin.reviewed);
+    root.querySelector('#automatic-products-title').textContent=`Productos creados automáticamente pendientes de revisión (${pending.length})`;
+    if(!group.open||this._view!=='suggestions'){container.replaceChildren();return;}
+    container.replaceChildren(...pending.map(product=>{
+      const row=element('article','suggestion'),info=element('div');info.style.cssText='flex:1;min-width:0;overflow-wrap:anywhere';
+      const origin=product.automatic_origin,ref=(product.commercial_references??[]).find(r=>r.reference_id===origin.reference_id);
+      info.append(element('h2','',product.name),element('p','helper',`${STORE_NAMES[origin.store]??origin.store} · ${origin.description} · ${origin.purchased_at??''}`));
+      if(ref)info.append(element('p','helper',`${ref.name} · ${ref.content_quantity??''} ${ref.content_unit??''}${ref.last_price?' · '+ref.last_price.price.toFixed(2).replace('.',',')+' €':''}`));
+      const review=element('button','','Revisar ficha'),done=element('button','primary','Marcar como revisado');review.type=done.type='button';
+      review.disabled=done.disabled=this._hass?.user?.is_admin!==true;
+      review.addEventListener('click',()=>{this._openProduct(product);this._switchProductView('additional');});
+      done.addEventListener('click',async()=>{
+        done.disabled=true;root.querySelector('#automatic-products-error').textContent='';
+        try{await this._hass.callWS({type:'improved_shopping_list_dev/catalog/review_automatic',product_id:product.id,revision:product.revision});await this._catalog.refresh();}
+        catch(error){root.querySelector('#automatic-products-error').textContent=error.message??'No se ha podido guardar la revisión.';done.disabled=false;}
+      });
+      row.append(info,review,done);return row;
+    }));
   }
 
   _renderPendingInformation(){
@@ -1921,13 +1954,20 @@ class ImprovedShoppingCatalog extends HTMLElement {
     button.disabled=true;status.textContent='Buscando «'+query+'» en tus tiendas…';results.replaceChildren();
     try{
       const context=this._receiptSearchContext;
-      const data=await this._hass.callWS({type:'improved_shopping_list_dev/catalog/search_stores',query,...(context?.store?{store:context.store}:{})});
+      let data=await this._hass.callWS({type:'improved_shopping_list_dev/catalog/search_stores',query,...(context?.store?{store:context.store}:{})});
       if(token!==this._storeSearchToken||!root.querySelector('dialog').open)return;
+      const fallback=receiptSearchFallback(context,query,data.results??[]);
+      if(fallback){
+        status.textContent='Sin resultados para «'+query+'». Buscando por «'+fallback+'»…';
+        data=await this._hass.callWS({type:'improved_shopping_list_dev/catalog/search_stores',query:fallback,store:context.store});
+        if(token!==this._storeSearchToken||!root.querySelector('dialog').open)return;
+        data={...data,results:(data.results??[]).map(group=>({...group,fallback_query:fallback,candidates:group.store===context.store?group.candidates.filter(item=>receiptPriceMatches(context,item)):[]}))};
+      }
       const nodes=[];let count=0;
       for(const group of data.results??[]){
         nodes.push(element('h3','',group.store_name));
         if(group.error){const note=element('p','helper',group.error);note.dataset.error='true';nodes.push(note);continue;}
-        if(!group.candidates.length){nodes.push(element('p','helper','Sin resultados en '+group.store_name+'.'));continue;}
+        if(!group.candidates.length){nodes.push(element('p','helper',group.fallback_query?'Sin coincidencias de precio en '+group.store_name+'.':'Sin resultados en '+group.store_name+'.'));continue;}
         for(const item of group.candidates){
           count++;
           const row=element('article','search-candidate');
@@ -1935,6 +1975,7 @@ class ImprovedShoppingCatalog extends HTMLElement {
           const text=element('div','candidate-text');text.append(element('strong','',item.name||item.reference_id));
           const details=[item.format,item.price!=null?item.price.toFixed(2).replace('.',',')+' €':'',item.measure?'('+item.measure+')':''].filter(Boolean).join(' · ');
           if(details)text.append(element('small','',details));
+          if(group.fallback_query&&group.store===context?.store&&receiptPriceMatches(context,item))text.append(element('small','receipt-price-match','Coincide con el precio del ticket'));
           const use=element('button','primary','Usar');use.type='button';use.setAttribute('aria-label','Usar '+(item.name||item.reference_id)+' de '+group.store_name);
           use.addEventListener('click',()=>{root.querySelector('#product-link-value').value=item.url;results.replaceChildren();status.textContent='Recuperando los datos de '+group.store_name+'…';root.querySelector('#retrieve-product-data').click();});
           row.append(image,text,use);nodes.push(row);
@@ -1948,13 +1989,15 @@ class ImprovedShoppingCatalog extends HTMLElement {
       }
       results.replaceChildren(...nodes);
       status.textContent=count?'Elige la ficha correcta y pulsa «Usar»; se recuperan sus datos como si pegaras la URL.':'No se han encontrado fichas para «'+query+'». Prueba con otro nombre.';
+      if(fallback)status.textContent=count?'Búsqueda ampliada por «'+fallback+'». Solo se muestran productos con el mismo precio del ticket. Comprueba el producto y el formato y pulsa «Usar».':(data.results??[]).some(group=>group.error)?'No se ha podido completar la búsqueda por «'+fallback+'».':'No hay productos con el mismo precio del ticket en la búsqueda por «'+fallback+'».';
       if(automatic&&enteredName===(root.querySelector('#product-form [name="name"]')?.value??'').trim()&&!this._commercialReferences.length&&!root.querySelector('#product-link-value').value){
         const selected=receiptSearchChoice(context,data.results??[]);
         if(selected){
           root.querySelector('#product-link-value').value=selected.url;
-          status.textContent='Coinciden la descripción, el formato indicado y el precio del ticket. Recuperando '+selected.name+'; revisa la ficha antes de guardar.';
+          results.replaceChildren();
+          status.textContent='';
           root.querySelector('#retrieve-product-data').click();
-        }else if(count){status.textContent='Revisa las opciones y pulsa «Usar». Se compara el precio por unidad o envase del ticket; si hay dudas, la elección es manual.';}
+        }else if(count&&!fallback){status.textContent='Revisa las opciones y pulsa «Usar». Se compara el precio por unidad o envase del ticket; si hay dudas, la elección es manual.';}
       }
     }catch(error){if(token===this._storeSearchToken){status.textContent=error?.message??'No se ha podido buscar en las tiendas.';status.dataset.error='true';}}
     finally{if(token===this._storeSearchToken)button.disabled=false;}

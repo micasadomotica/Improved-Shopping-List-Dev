@@ -57,6 +57,17 @@ class FakeMailbox:
         return {uid: self.messages[uid] for uid in uids if uid in self.messages}
 
 
+async def test_auto_link_option_defaults_off_and_persists_without_connection(account,hass):
+    assert not account.auto_link
+    await account.async_options("owner", {"auto_link":True})
+    restored=MercadonaAccount(hass,account.receipts,account.activity)
+    await restored.async_load()
+    assert restored.auto_link
+    with pytest.raises(MercadonaAccountError):
+        await account.async_options("owner", {"auto_link":"yes"})
+    assert account.auto_link
+
+
 def test_mail_helpers_only_return_pdf_attachments():
     message = EmailMessage()
     message["From"] = "Mercadona <ticket@example.test>"
@@ -179,7 +190,7 @@ async def test_mail_connect_scans_once_imports_summaries_and_never_returns_passw
     assert restored.status("owner")["mail"]["tickets"] == 2 and restored._session["mail_seen"]["uids"] == ["10", "11", "12"]
     await account.async_mail_disconnect("owner")
     assert not account.status("owner")["connected"] and await account._credentials_store.async_load() == {}
-    assert account.status("owner")["options"] == {"history_enabled": False, "auto_ticket": False, "catalog_language": "ca"}
+    assert account.status("owner")["options"] == {"history_enabled": False, "auto_ticket": False, "catalog_language": "ca", "auto_link":False}
 
 
 async def test_mail_connect_validates_provider_fields(account):

@@ -1,5 +1,5 @@
 /** Category management. Product membership stays in the shared catalog. */
-import { installDialogCloseButtons } from "./dialog-controls.js?v=0.91.2";
+import { installDialogCloseButtons } from "./dialog-controls.js?v=0.92.0";
 
 class ImprovedShoppingCategories extends HTMLElement {
   constructor() {

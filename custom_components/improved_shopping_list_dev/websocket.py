@@ -87,6 +87,8 @@ def async_register_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_product_set_category)
     websocket_api.async_register_command(hass, ws_option_retrieve)
     websocket_api.async_register_command(hass, ws_store_search)
+    websocket_api.async_register_command(hass, ws_receipts_search_pending)
+    websocket_api.async_register_command(hass, ws_catalog_review_automatic)
     websocket_api.async_register_command(hass, ws_attention_get)
     websocket_api.async_register_command(hass, ws_attention_subscribe)
     websocket_api.async_register_command(hass, ws_stock_get)
@@ -242,6 +244,29 @@ def ws_receipts_subscribe(hass, connection, msg):
     connection.subscriptions[msg["id"]] = data["stock"].subscribe(lambda:connection.send_event(msg["id"],data["receipts"].snapshot))
     connection.send_result(msg["id"])
     connection.send_event(msg["id"],data["receipts"].snapshot)
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/catalog/review_automatic", vol.Required("product_id"):str, vol.Required("revision"):int})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_catalog_review_automatic(hass, connection, msg):
+    if not (catalog := _catalog(hass, connection, msg)):
+        return
+    try:
+        result = await catalog.async_review_automatic(msg["product_id"], msg["revision"])
+    except CatalogError as err:
+        connection.send_error(msg["id"], err.code, str(err))
+    except (OSError, HomeAssistantError):
+        connection.send_error(msg["id"], "storage_error", "No se ha podido guardar la revisión.")
+    else:
+        connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/receipts/search_pending", vol.Required("token"):str, vol.Required("lines"):list, vol.Optional("skip_ids", default=[]):[str]})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_receipts_search_pending(hass, connection, msg):
+    await _receipt_operation(hass, connection, msg, lambda manager, owner: manager.async_search_pending(msg["token"], owner, msg["lines"], msg["skip_ids"]))
 
 
 async def _receipt_operation(hass,connection,msg,operation):
