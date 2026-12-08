@@ -121,7 +121,7 @@ const hass={
     return ()=>listeners.delete(listener);
   }},
   callWS:async(msg)=>{
-    if(msg.type==='improved_shopping_list_dev/panel_version')return {version:'0.91.0'};
+    if(msg.type==='improved_shopping_list_dev/panel_version')return {version:'0.91.1'};
     (window.wsRequests??=[]).push(msg.type);
     if(msg.type.startsWith('improved_shopping_list_dev/routines/')){
       if(window.failRoutine)throw new Error('No se ha podido guardar la rutina');
@@ -3808,12 +3808,13 @@ async function checkPendingTicketFeatures(browser,url,errors){
       if(message.type.endsWith('/catalog/retrieve_option'))return {store:'mercadona',reference_id:message.url.split('/').pop(),url:message.url,name:'Salmón en salsa para perro',sale_mode:'package',unit_price:1.5,currency:'EUR',checked_at:Date.now()/1000};
       if(message.type.endsWith('/mercadona_account/status'))return {connected:true,mail:{connected:true,username:'tickets@example.test',tickets:2},options:{}};
       if(message.type.endsWith('/mercadona_account/recover_documents'))return {connected:true,mail:{connected:true,username:'tickets@example.test',tickets:2},documents:{downloaded:1,existing:1,missing:0}};
+      if(message.type.endsWith('/mercadona_account/mail_connect'))return {connected:true,mail:{connected:true,username:'tickets@example.test',tickets:2},...(window.mailRecoveryFails?{warnings:[{action:'recover_documents',message:'No se ha podido abrir la carpeta del correo.'}]}:{documents:{downloaded:1,existing:1,missing:0}})};
       if(message.type.endsWith('/receipts/pdf'))return {pdf:btoa('%PDF-1.4 synthetic')};
       return original(message);
     };
     await panel._versionNotice.check();
   });
-  const banner=page.locator('#panel-version-notice');await banner.waitFor({state:'visible'});assert.match(await banner.textContent(),/0.91.0.*0.92.0/);
+  const banner=page.locator('#panel-version-notice');await banner.waitFor({state:'visible'});assert.match(await banner.textContent(),/0.91.1.*0.92.0/);
   page.once('dialog',dialog=>dialog.dismiss());await banner.getByRole('button',{name:'Recargar panel'}).click();assert.equal(await page.evaluate(()=>Boolean(window.testPanel)),true);
   const open=()=>page.evaluate(()=>{void window.testPanel._createReceiptProduct('SALSA SALMO GOSSOS',{store:'mercadona',line:{description:'SALSA SALMO GOSSOS',count:2,unit_price:1.5,amount:3}});});
   const close=async()=>{await page.locator('isl-dev-catalog').locator('dialog').first().evaluate(dialog=>dialog.close());await page.waitForFunction(()=>!window.testPanel.shadowRoot.querySelector('isl-dev-catalog')._receiptCreate);};
@@ -3832,17 +3833,55 @@ async function checkPendingTicketFeatures(browser,url,errors){
   await close();await page.evaluate(()=>window.releaseSearch());
   assert.equal(await page.evaluate(()=>window.featureCalls.some(m=>m.url)),false);
   await page.evaluate(async()=>{
-    const {MercadonaAccountPanel}=await import('/mercadona-account.js?v=0.91.0');
+    const {MercadonaAccountPanel}=await import('/mercadona-account.js?v=0.91.1');
     const account=new MercadonaAccountPanel();document.body.append(account);account.hass=window.testPanel._hass;await account.activate();
   });
   const account=page.locator('isl-dev-mercadona-account');await account.getByRole('button',{name:'Recuperar PDF antiguos del correo'}).click();
   await account.locator('#status-note').filter({hasText:'PDF recuperados: 1. Ya guardados: 1. No encontrados: 0.'}).waitFor();
-  await page.evaluate(async()=>{const {receiptPdfButton}=await import('/receipt-pdf.js?v=0.91.0');document.body.append(receiptPdfButton(window.testPanel._hass,{receipt_id:'synthetic'},true));});
+  await account.getByRole('button',{name:'Cambiar conexión'}).click();
+  await account.getByRole('button',{name:'Probar y conectar'}).click();
+  await account.locator('#status-note').filter({hasText:'Ticket digital conectado. PDF recuperados: 1. Ya guardados: 1. No encontrados: 0.'}).waitFor();
+  assert.equal(await account.locator('#mail-dialog').evaluate(dialog=>dialog.open),false);
+  await page.evaluate(()=>window.mailRecoveryFails=true);
+  await account.getByRole('button',{name:'Cambiar conexión'}).click();
+  await account.getByRole('button',{name:'Probar y conectar'}).click();
+  await account.locator('#status-error').filter({hasText:'Recuperación de PDF: No se ha podido abrir la carpeta del correo.'}).waitFor();
+  assert.match(await account.locator('#mail-state').textContent(),/Conectado:/);
+  assert.match(await account.locator('#status-note').textContent(),/Ticket digital conectado/);
+  assert.equal(await account.locator('#mail-dialog').evaluate(dialog=>dialog.open),false);
+  await page.evaluate(async()=>{const {receiptPdfButton}=await import('/receipt-pdf.js?v=0.91.1');document.body.append(receiptPdfButton(window.testPanel._hass,{receipt_id:'synthetic'},true));});
   const popupPromise=page.waitForEvent('popup');await page.getByRole('button',{name:'Ver ticket PDF',exact:true}).click();const popup=await popupPromise;
   await page.waitForFunction(()=>window.featureCalls.some(m=>m.type.endsWith('/receipts/pdf')&&m.receipt_id==='synthetic'));
   await popup.waitForURL(/blob:/);await popup.close();
   await page.setViewportSize({width:360,height:800});assert.ok(await banner.evaluate(el=>el.scrollWidth<=el.clientWidth));
   await page.screenshot({path:'test-results/pending-ticket-features.png',fullPage:true});
+  await page.evaluate(async()=>{
+    await import('/purchases-panel.js?v=0.91.1');
+    const purchases=document.createElement('isl-dev-purchases');purchases.id='ticket-price-test';document.body.append(purchases);
+    purchases.data={hass:window.testPanel._hass,active:false,pricesEnabled:true,history:[]};purchases._active=true;
+    purchases.openPreview({token:'synthetic-prices',products:[{id:'p1',name:'Salsa para perro',unit:'uds',commercial_references:[]}],receipt:{store:'mercadona',store_name:'Mercadona',purchased_at:'2026-12-01T10:00:00',total:7.82,lines:[
+      {id:'1',description:'SALSA SALMO GOSSOS',count:1,unit_price:1.5,amount:1.5,product_id:'p1'},
+      {id:'2',description:'DOS ENVASES',count:2,unit_price:.7,amount:1.4},
+      {id:'3',description:'CON DESCUENTO',count:2,unit_price:2,amount:3.5},
+      {id:'4',description:'AL PESO',count:1,unit_price:1.42,amount:1.42,purchased_quantity:.254,purchased_unit:'kg',ticket_measure_price:{price:5.6,unit:'kg'}},
+      {id:'5',description:'SIN PRECIO',count:1},
+      {id:'6',description:'GRATIS',count:1,unit_price:0,amount:0}
+    ]}});
+  });
+  const prices=page.locator('#ticket-price-test'),ticketPrice=id=>prices.locator(`.review-line[data-line-id="${id}"] .receipt-line-price`);
+  const normalized=async id=>(await ticketPrice(id).textContent()).replace(/\s/g,' ');
+  assert.equal(await normalized('1'),'Ticket: 1,50 €/ud.');
+  assert.equal(await normalized('2'),'Ticket: 2 × 0,70 €/ud. · Total: 1,40 €');
+  assert.equal(await normalized('3'),'Ticket: 2 × 2,00 €/ud. · Total: 3,50 €');
+  assert.equal(await normalized('4'),'Ticket: 0,254 kg × 5,60 €/kg · Total: 1,42 €');
+  assert.equal(await normalized('5'),'Precio no disponible en el ticket');
+  assert.equal(await normalized('6'),'Ticket: 0,00 €/ud.');
+  for(const width of [320,1280]){
+    await page.setViewportSize({width,height:900});
+    assert.ok(await prices.locator('dialog').first().evaluate(dialog=>dialog.scrollWidth<=dialog.clientWidth+1));
+    assert.ok(await prices.locator('.association-row').evaluateAll(rows=>rows.every(row=>row.scrollWidth<=row.clientWidth+1)));
+  }
+  await page.screenshot({path:'test-results/ticket-link-prices.png',fullPage:true});
   await page.close();
 }
 

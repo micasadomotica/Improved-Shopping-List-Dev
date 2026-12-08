@@ -1,3 +1,9 @@
+# 0.91.1 — Recuperación de PDF al reconectar y precios del ticket
+
+- «Probar y conectar» del ticket digital de Mercadona recupera también los PDF que faltan de compras guardadas, aunque sus correos ya se hayan procesado. Si la recuperación falla después de validar el acceso, mantiene la conexión y muestra el aviso por separado.
+- Un fallo de conexión o una excepción al abrir la carpeta del correo se reintenta una vez con una sesión nueva y en solo lectura. El diagnóstico distingue el tipo de fallo y el número de intentos sin registrar respuestas privadas del servidor.
+- Vinculación muestra el precio de cada línea del ticket, con cantidad y total cuando corresponde, también antes de asociarla a un producto.
+
 # 0.91.0 — PDF privados y creación de productos desde tickets
 
 - Aviso cuando la versión del panel cargado difiere de la instalada en Home Assistant, con «Recargar panel» y confirmación para evitar perder una edición.

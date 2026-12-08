@@ -110,6 +110,50 @@ def test_mailbox_is_read_only(monkeypatch):
         box.fetch("8", ["3"])
 
 
+@pytest.mark.parametrize("failure", [mercadona_mail.imaplib.IMAP4.abort, mercadona_mail.imaplib.IMAP4.error, TimeoutError])
+def test_folder_failure_retries_a_fresh_read_only_session(monkeypatch, failure):
+    first, second = Mock(), Mock()
+    first.select.side_effect = failure("PRIVATE_SERVER_RESPONSE")
+    second.select.return_value = ("OK", [b"1"])
+    second.untagged_responses = {"UIDVALIDITY": [b"7"]}
+    connect = Mock(side_effect=[first, second])
+    monkeypatch.setattr(mercadona_mail.imaplib, "IMAP4_SSL", connect)
+    monkeypatch.setattr(mercadona_mail.time, "sleep", Mock())
+    assert MercadonaMailbox("imap.example.test", 993, "tickets@example.test", "SECRET").check() == "7"
+    assert connect.call_count == 2
+    for client in (first, second):
+        client.select.assert_called_once_with('"INBOX"', readonly=True)
+        client.logout.assert_called_once()
+
+
+def test_persistent_folder_failure_has_safe_diagnostics_and_bounded_retries(monkeypatch):
+    client = Mock()
+    client.select.side_effect = mercadona_mail.imaplib.IMAP4.abort("PRIVATE_EMAIL_AND_SERVER_RESPONSE")
+    connect = Mock(return_value=client)
+    monkeypatch.setattr(mercadona_mail.imaplib, "IMAP4_SSL", connect)
+    monkeypatch.setattr(mercadona_mail.time, "sleep", Mock())
+    with pytest.raises(mercadona_mail.MercadonaMailError) as caught:
+        MercadonaMailbox("imap.example.test", 993, "tickets@example.test", "SECRET").check()
+    assert caught.value.diagnostics == {"stage": "folder", "response_class": "folder_error", "failure": "session_aborted", "attempts": 2}
+    assert "PRIVATE" not in str(caught.value) + json.dumps(caught.value.diagnostics)
+    assert connect.call_count == 2 and client.logout.call_count == 2
+
+
+@pytest.mark.parametrize("stage", ["login", "folder"])
+def test_rejected_credentials_or_missing_folder_are_not_retried(monkeypatch, stage):
+    client = Mock()
+    if stage == "login":
+        client.login.side_effect = mercadona_mail.imaplib.IMAP4.error("PRIVATE")
+    else:
+        client.select.return_value = ("NO", [b"[NONEXISTENT] PRIVATE"])
+    connect = Mock(return_value=client)
+    monkeypatch.setattr(mercadona_mail.imaplib, "IMAP4_SSL", connect)
+    with pytest.raises(mercadona_mail.MercadonaMailError) as caught:
+        MercadonaMailbox("imap.example.test", 993, "tickets@example.test", "SECRET").check()
+    assert caught.value.diagnostics["stage"] == stage
+    assert connect.call_count == 1
+
+
 async def test_mail_connect_scans_once_imports_summaries_and_never_returns_password(account, hass, monkeypatch):
     first, second = receipt(), receipt("9999-999-100002", 4.5, 30)
     mailbox = FakeMailbox({"10": [b"%PDF-a"], "11": [b"%PDF-b"], "12": [b"%PDF-c"]})
@@ -158,12 +202,12 @@ async def test_backfill_seen_mail_only_links_matching_originals(account, monkeyp
         row.update(id=str(index), account_key=ReceiptManager._account_key("ticket:"+row["identity"], "mercadona"),
             lines=[{"confirmed": True, "replenished": True}], list_actions=[{"applied": True}])
     history = {row["id"]: row for row in rows}
-    account.receipts.stock.receipts["history"] = deepcopy(history)
     pdfs = [b"%PDF-one", b"%PDF-total", b"%PDF-day", b"%PDF-unrelated"]
     parsed = [receipt(identity="ONE"), receipt(identity="WRONG-TOTAL", total=9.44), receipt(identity="WRONG-DAY", hours=72), receipt(identity="UNRELATED")]
     mailbox = FakeMailbox({"10": pdfs})
     account._mailbox = lambda mail=None: mailbox
     await account.async_mail_connect("owner", "gmail", "tickets@example.test", "secret")
+    account.receipts.stock.receipts["history"] = deepcopy(history)
     account._session["mail_seen"] = {"validity": "7", "uids": ["10"]}
     monkeypatch.setattr(module, "_parse_pdfs", lambda contents: list(enumerate(deepcopy(parsed))))
     result = await account.async_recover_documents("owner")
@@ -174,6 +218,45 @@ async def test_backfill_seen_mail_only_links_matching_originals(account, monkeyp
     account.receipts.async_archive_account_ticket.assert_not_awaited()
     assert account._session["mail_seen"] == {"validity": "7", "uids": ["10"]}
     assert await account.async_recover_documents("owner") == {"downloaded": 0, "existing": 1, "missing": 3}
+
+
+async def test_reconnect_recovers_seen_originals_without_import_or_confirmation(account, monkeypatch):
+    from copy import deepcopy
+    original = receipt(identity="SYNTHETIC-TICKET")
+    mailbox = FakeMailbox({"10": [b"%PDF-original"]})
+    account._mailbox = lambda mail=None: mailbox
+    await account.async_mail_connect("owner", "gmail", "tickets@example.test", "secret")
+    saved = {**original, "id": "saved", "lines": [{"confirmed": True, "replenished": True}], "list_actions": [{"applied": True}]}
+    account.receipts.stock.receipts["history"] = {"saved": deepcopy(saved)}
+    account._session["mail_seen"] = {"validity": "7", "uids": ["10"]}
+    monkeypatch.setattr(module, "_parse_pdfs", lambda pdfs: [(0, deepcopy(original))])
+    status = await account.async_mail_connect("owner", "gmail", "tickets@example.test", "")
+    assert status["documents"] == {"downloaded": 1, "existing": 0, "missing": 0}
+    assert status["warnings"] == [] and status["mail"]["connected"]
+    assert account.receipts.documents.has(saved)
+    assert account.receipts.stock.receipts["history"] == {"saved": saved}
+    assert account._session["mail_seen"] == {"validity": "7", "uids": ["10"]}
+    account.receipts.async_import_account_purchases.assert_not_awaited()
+    account.receipts.async_archive_account_ticket.assert_not_awaited()
+    again = await account.async_mail_connect("owner", "gmail", "tickets@example.test", "")
+    assert again["documents"] == {"downloaded": 0, "existing": 1, "missing": 0}
+    assert mailbox.fetched == [["10"]]
+
+
+@pytest.mark.parametrize("action", ["sync_history", "recover_documents"])
+async def test_reconnect_keeps_valid_login_and_reports_partial_failure(account, action):
+    account._mailbox = lambda mail=None: FakeMailbox({})
+    account._options["history_enabled"] = True
+    account.async_sync_history = AsyncMock(return_value={})
+    account.async_recover_documents = AsyncMock(return_value={"downloaded": 1, "existing": 0, "missing": 0})
+    getattr(account, "async_" + action).side_effect = mercadona_mail.MercadonaMailError("No se ha podido abrir la carpeta del correo.", "folder", response_class="folder_error")
+    status = await account.async_mail_connect("owner", "gmail", "tickets@example.test", "secret")
+    assert status["mail"]["connected"]
+    assert status["warnings"] == [{"action": action, "message": "No se ha podido abrir la carpeta del correo."}]
+    account.async_sync_history.assert_awaited_once_with("owner")
+    account.async_recover_documents.assert_awaited_once_with("owner")
+    assert ("documents" in status) == (action != "recover_documents")
+    assert account.activity.record.call_args.kwargs["diagnostics"]["trigger"] == "mail_connect"
 
 
 def test_online_helpers_keep_only_tokens_and_structure():

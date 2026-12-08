@@ -12,6 +12,14 @@ Para compras antiguas de Mercadona, abre **Ajustes → Mercadona → Cuenta → 
 
 Cada PDF admite hasta 2 MB; el archivo privado admite 2000 originales. Si un documento ya no está en el buzón configurado, este proceso no puede recuperarlo.
 
+### Reconexión y precios del ticket (desde 0.91.1)
+
+**Cambiar conexión → Probar y conectar** comprueba el acceso, consulta el historial si está activado y busca los originales pendientes de compras guardadas. Si falla la búsqueda o el guardado después de conectar, se conserva la conexión y se muestra qué operación quedó pendiente. El botón **Recuperar PDF antiguos del correo** permite repetir solo la recuperación de documentos.
+
+Las excepciones al abrir la carpeta se reintentan una vez con una sesión nueva en solo lectura. El log indica si fue una desconexión de sesión, una espera agotada, un fallo de red o una excepción de protocolo, junto al número de intentos. No incluye la respuesta privada del servidor. Una contraseña rechazada o una carpeta inexistente no provocan reintentos de acceso.
+
+En **Vinculación**, cada línea muestra el precio del ticket. Para varias unidades se indican el precio unitario y el total; cuando el ticket aporta una cantidad al peso y su tarifa, se muestran con sus unidades. Un importe desconocido se indica como no disponible, nunca como cero. Esta información procede del ticket y se mantiene al vincular el producto.
+
 ## Crear un producto desde una línea
 
 **Crear producto** abre directamente Alternativas e inicia la búsqueda con la descripción de la línea y su tienda. Mercadona usa el almacén del código postal configurado. Se compara el precio de una unidad o envase, en céntimos, con los resultados de búsqueda. No se usa el total de varias unidades ni se compara con un precio por kilo.

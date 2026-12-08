@@ -1,18 +1,18 @@
-import { receiptConfirmationControl } from './receipt-confirmation.js?v=0.91.0';
-import "./shopping-places.js?v=0.91.0";
-import "./dia-prices-settings.js?v=0.91.0";
-import "./alcampo-settings.js?v=0.91.0";
-import "./catalog-sources.js?v=0.91.0";
-import "./carrefour-account.js?v=0.91.0";
-import "./lidl-account.js?v=0.91.0";
-import "./mercadona-account.js?v=0.91.0";
-import "./dia-account.js?v=0.91.0";
-import "./logs-panel.js?v=0.91.0";
-import "./notification-settings.js?v=0.91.0";
-import { installDialogCloseButtons } from "./dialog-controls.js?v=0.91.0";
-import { installToggleStyles } from "./toggle-styles.js?v=0.91.0";
-import { todoEntities, isAvailable } from "./todo-client.js?v=0.91.0";
-import { DEFAULT_APPEARANCE, gradientTextColor, saveMercadonaLocation } from "./list-settings-client.js?v=0.91.0";
+import { receiptConfirmationControl } from './receipt-confirmation.js?v=0.91.1';
+import "./shopping-places.js?v=0.91.1";
+import "./dia-prices-settings.js?v=0.91.1";
+import "./alcampo-settings.js?v=0.91.1";
+import "./catalog-sources.js?v=0.91.1";
+import "./carrefour-account.js?v=0.91.1";
+import "./lidl-account.js?v=0.91.1";
+import "./mercadona-account.js?v=0.91.1";
+import "./dia-account.js?v=0.91.1";
+import "./logs-panel.js?v=0.91.1";
+import "./notification-settings.js?v=0.91.1";
+import { installDialogCloseButtons } from "./dialog-controls.js?v=0.91.1";
+import { installToggleStyles } from "./toggle-styles.js?v=0.91.1";
+import { todoEntities, isAvailable } from "./todo-client.js?v=0.91.1";
+import { DEFAULT_APPEARANCE, gradientTextColor, saveMercadonaLocation } from "./list-settings-client.js?v=0.91.1";
 
 const MERCADONA_LOGO_URL = new URL("mercadona.png", import.meta.url).href;
 

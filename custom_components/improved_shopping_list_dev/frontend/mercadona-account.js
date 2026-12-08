@@ -1,5 +1,5 @@
-import { installDialogCloseButtons } from "./dialog-controls.js?v=0.91.0";
-import { installToggleStyles } from "./toggle-styles.js?v=0.91.0";
+import { installDialogCloseButtons } from "./dialog-controls.js?v=0.91.1";
+import { installToggleStyles } from "./toggle-styles.js?v=0.91.1";
 
 export const MERCADONA_LINKS = Object.freeze({
   gmailSignup: "https://accounts.google.com/signup",
@@ -127,7 +127,8 @@ export class MercadonaAccountPanel extends HTMLElement {
       const result=await this._call(action,fields);if(generation!==this._generation)return;this._status=result;
       if(dialog)this.shadowRoot.querySelector(dialog).close();
       this._notice=action==="mail_connect"?"Ticket digital conectado.":action==="login"?"Tienda online conectada.":"";
-      if(action==="recover_documents"){const d=result.documents;this._notice=`PDF recuperados: ${d.downloaded}. Ya guardados: ${d.existing}. No encontrados: ${d.missing}.`;}
+      if(result.documents){const d=result.documents;this._notice+=`${this._notice?' ':''}PDF recuperados: ${d.downloaded}. Ya guardados: ${d.existing}. No encontrados: ${d.missing}.`;}
+      if(result.warnings?.length)this._error=result.warnings.map(warning=>`${warning.action==='recover_documents'?'Recuperación de PDF':'Consulta del historial'}: ${warning.message}`).join(' ');
     }catch(error){if(generation===this._generation){const message=error.message??"No se ha podido conectar con Mercadona.";if(dialog)this._dialogError=message;else this._error=message;}}
     finally{if(generation===this._generation){this._busy=false;this._pending="";this._render();}}
   }
@@ -144,7 +145,7 @@ export class MercadonaAccountPanel extends HTMLElement {
     const other=r.querySelector("#mail-provider").value==="other";r.querySelector("#mail-server").hidden=!other;for(const id of ["mail-host","mail-port","mail-folder"])r.querySelector("#"+id).required=other;
     const reuse=Boolean(mail.connected&&r.querySelector("#mail-username").value.trim()===mail.username);const password=r.querySelector("#mail-password");password.required=!reuse;password.placeholder=reuse?"••••••••":"";
     r.querySelector("#mail-password-note").textContent=reuse?"Déjala vacía para mantener la contraseña guardada.":other?"":"Pega las 16 letras; los espacios se eliminan automáticamente.";
-    r.querySelector("#mail-progress").textContent=this._pending==="mail_connect"?"Comprobando el buzón…":"";
+    r.querySelector("#mail-progress").textContent=this._pending==="mail_connect"?"Comprobando el buzón y recuperando los PDF que faltan…":"";
     r.querySelector("#online-progress").textContent=this._pending==="login"?"Conectando con Mercadona…":"";
     r.querySelector("#status-note").textContent=this._pending==="online_orders"?"Consultando pedidos…":this._pending==="options"&&s.options?.history_enabled===false?"Buscando tickets en el correo…":this._notice||"";
     if(this._pending==="recover_documents")r.querySelector("#status-note").textContent="Buscando los PDF antiguos en el correo y enlazándolos con las compras guardadas…";

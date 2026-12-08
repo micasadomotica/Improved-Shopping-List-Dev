@@ -11,6 +11,7 @@ import imaplib
 import re
 import socket
 import ssl
+import time
 
 from .catalog import CatalogError
 
@@ -63,12 +64,27 @@ class MercadonaMailbox:
         self.host, self.port, self.username, self.password, self.folder = host, port, username, password, folder
 
     def _open(self):
+        # A failed EXAMINE can leave the connection unusable. Retry once with a
+        # fresh TLS session, never by changing folders or requesting write access.
+        for attempt in (1, 2):
+            try:
+                return self._open_once()
+            except MercadonaMailError as err:
+                err.diagnostics["attempts"] = attempt
+                if attempt == 2 or err.diagnostics.get("response_class") not in ("network_error", "folder_error"):
+                    raise
+                time.sleep(1)
+
+    def _open_once(self):
         try:
             client = imaplib.IMAP4_SSL(self.host, self.port, ssl_context=ssl.create_default_context(), timeout=25)
         except (OSError, ssl.SSLError, imaplib.IMAP4.error) as err:
             raise MercadonaMailError("No se ha podido conectar con el servidor de correo. Revisa el servidor y el puerto.", "connect", response_class="network_error") from err
         try:
             client.login(self.username, self.password)
+        except imaplib.IMAP4.abort as err:
+            self._close(client)
+            raise MercadonaMailError("Se ha perdido la conexión con el servidor de correo.", "login", response_class="network_error") from err
         except imaplib.IMAP4.error as err:
             self._close(client)
             raise MercadonaMailError("El servidor de correo ha rechazado el acceso. Revisa el correo y la contraseña de aplicación.", "login", response_class="auth_failed") from None
@@ -79,7 +95,9 @@ class MercadonaMailbox:
             status, data = client.select('"' + self.folder + '"', readonly=True)
         except (imaplib.IMAP4.error, OSError) as err:
             self._close(client)
-            raise MercadonaMailError("No se ha podido abrir la carpeta del correo.", "folder", response_class="folder_error") from err
+            failure = "session_aborted" if isinstance(err, imaplib.IMAP4.abort) else "timeout" if isinstance(err, TimeoutError) else "network_error" if isinstance(err, OSError) else "protocol_error"
+            raise MercadonaMailError("No se ha podido abrir la carpeta del correo. Vuelve a intentarlo; si continúa, revisa la carpeta en Cambiar conexión.",
+                "folder", response_class="folder_error", failure=failure) from err
         if status != "OK":
             self._close(client)
             raise MercadonaMailError("No existe la carpeta indicada en el correo.", "folder", response_class="folder_missing")

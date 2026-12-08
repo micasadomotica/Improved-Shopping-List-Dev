@@ -1,12 +1,24 @@
 const priceValue=value=>value==null||value===''?'':Number(Number(value).toFixed(2));
-import { ListSettingsSession } from "./list-settings-client.js?v=0.91.0";
-import { receiptPdfButton } from "./receipt-pdf.js?v=0.91.0";
-import { installDialogCloseButtons } from "./dialog-controls.js?v=0.91.0";
-import { productNameKey } from "./product-names.js?v=0.91.0";
-import { referenceFor, suggestedContent, referenceContentControls, validReferenceContent, validReferenceFormat, weightFormat, receiptCatalogPrice, barcodeIdentity, recoveredStockQuantity } from "./reference-formats.js?v=0.91.0";
+import { ListSettingsSession } from "./list-settings-client.js?v=0.91.1";
+import { receiptPdfButton } from "./receipt-pdf.js?v=0.91.1";
+import { installDialogCloseButtons } from "./dialog-controls.js?v=0.91.1";
+import { productNameKey } from "./product-names.js?v=0.91.1";
+import { referenceFor, suggestedContent, referenceContentControls, validReferenceContent, validReferenceFormat, weightFormat, receiptCatalogPrice, barcodeIdentity, recoveredStockQuantity } from "./reference-formats.js?v=0.91.1";
 
 const node=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el;};
 const money=value=>new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR',minimumFractionDigits:2,maximumFractionDigits:2}).format(value);
+const ticketLinePrice=line=>{
+  const quantity=value=>new Intl.NumberFormat('es-ES',{maximumFractionDigits:3}).format(value);
+  const rate=line.ticket_measure_price,parts=[];
+  if(Number.isFinite(rate?.price)&&rate.price>=0&&rate.unit){
+    const measured=Number.isFinite(line.purchased_quantity)?`${quantity(line.purchased_quantity)} ${line.purchased_unit||rate.unit} × `:'';
+    parts.push(`${measured}${money(rate.price)}/${rate.unit}`);
+  }else if(Number.isFinite(line.unit_price)&&line.unit_price>=0){
+    parts.push(`${Number.isFinite(line.count)&&line.count!==1?quantity(line.count)+' × ':''}${money(line.unit_price)}/ud.`);
+  }
+  if(Number.isFinite(line.amount)&&(!parts.length||rate||line.count!==1||Math.abs(line.amount-line.unit_price)>.005))parts.push(`Total: ${money(line.amount)}`);
+  return parts.length?'Ticket: '+parts.join(' · '):'Precio no disponible en el ticket';
+};
 const documentDate=receipt=>receipt.document_type==='invoice'?new Intl.DateTimeFormat('es-ES',{dateStyle:'short'}).format(new Date(receipt.purchased_at)):date(receipt.purchased_at);
 const localDay=value=>`${value.getFullYear()}-${String(value.getMonth()+1).padStart(2,'0')}-${String(value.getDate()).padStart(2,'0')}`;
 const date=value=>new Intl.DateTimeFormat('es-ES',{dateStyle:'short',timeStyle:'short'}).format(new Date(value));
@@ -83,7 +95,7 @@ class ImprovedShoppingPurchases extends HTMLElement {
       ha-icon{--mdc-icon-size:22px;width:22px;height:22px;flex:none}#review-summary{margin:12px 0}.note{font-size:.85em;opacity:.7;margin:10px 0}
       .association-image{display:grid;place-items:center;width:32px;height:32px;flex:none}.association-image img{display:block;width:100%;height:100%;object-fit:contain}
       .receipt-ean{display:block;font-size:12px;opacity:.7;margin-top:4px;overflow-wrap:anywhere}
-      .association-row{display:flex;align-items:center;gap:10px;min-width:0}.association-name{flex:1;min-width:0;overflow-wrap:anywhere}.association-name strong{font-size:.95em}.linked-name{display:block;font-size:.8em;opacity:.65;margin:4px 0 0}.association-buttons{display:flex;gap:6px;flex:none;margin-left:auto}
+      .association-row{display:flex;align-items:center;gap:10px;min-width:0}.association-name{flex:1;min-width:0;overflow-wrap:anywhere}.association-name strong{font-size:.95em}.receipt-line-price{display:block;font-size:.85em;margin-top:4px}.linked-name{display:block;font-size:.8em;opacity:.65;margin:4px 0 0}.association-buttons{display:flex;gap:6px;flex:none;margin-left:auto}
       .small-button.link{background:#2196f3;color:white}.small-button.create{background:var(--isl-dev-green,#267052);color:white}.small-button.discard{background:var(--secondary-background-color,#edf2ef);color:var(--primary-text-color,#20352d)}.small-button.discard[aria-pressed="true"]{background:#5f6b66;color:white}.review-line.discarded .association-name{opacity:.6}
       #association-dialog{width:min(500px,calc(100vw - 24px))}#association-form label{margin-top:16px}#association-error{margin:12px 0 0}#association-products{max-height:min(280px,35dvh);overflow-y:auto;overscroll-behavior:contain;margin-top:8px;border:1px solid var(--divider-color,#d9e0dd);border-radius:10px}#association-products:empty{display:none}.association-option{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:10px 12px;text-align:left;border:0;border-bottom:1px solid var(--divider-color,#d9e0dd);background:transparent;color:inherit;overflow-wrap:anywhere}.association-option:last-child{border-bottom:0}.association-option[aria-selected=true]{background:var(--secondary-background-color,#edf2ef)}.association-option:focus-visible{outline:2px solid var(--primary-color,#267052);outline-offset:-2px}
       @media(max-width:400px){.association-buttons{gap:4px}.association-buttons .small-button{width:34px;height:38px}.association-row{gap:8px}.linked-name{display:block;margin-left:0}}
@@ -542,6 +554,7 @@ class ImprovedShoppingPurchases extends HTMLElement {
   _associationRow(row,edit){
     row.classList.add('association-row');
     const name=node('div','association-name');name.append(node('strong','',edit.line.description));
+    name.append(node('span','receipt-line-price',ticketLinePrice(edit.line)));
     if(edit.line.ean)name.append(node('span','receipt-ean','EAN: '+edit.line.ean));
     const product=this._product(edit);
     if(product){

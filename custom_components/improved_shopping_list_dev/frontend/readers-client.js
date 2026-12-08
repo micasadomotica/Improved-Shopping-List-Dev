@@ -1,4 +1,4 @@
-import { ListSettingsSession } from "./list-settings-client.js?v=0.91.0";
+import { ListSettingsSession } from "./list-settings-client.js?v=0.91.1";
 
 export class ReadersSession extends ListSettingsSession {
   constructor(getHass, onChange) {

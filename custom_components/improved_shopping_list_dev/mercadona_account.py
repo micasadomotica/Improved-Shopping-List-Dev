@@ -11,6 +11,7 @@ import re
 import time
 
 from homeassistant.helpers.storage import Store
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
 from .catalog import CatalogError
@@ -303,9 +304,26 @@ class MercadonaAccount(DiaAccount):
             await self._credentials_store.async_save(mail)
             self._mail = mail
             await self._save()
-        if self._options["history_enabled"]:
-            await self.async_sync_history(owner)
-        return self.status(owner)
+        recovery = {}
+        warnings = []
+        operations = [("sync_history", self.async_sync_history)] if self._options["history_enabled"] else []
+        operations.append(("recover_documents", self.async_recover_documents))
+        for action, operation in operations:
+            self._check_active()
+            if generation != self._generation:
+                raise MercadonaAccountError("La conexión de Mercadona ha cambiado.", "inactive")
+            try:
+                result = await operation(owner)
+                if action == "recover_documents":
+                    recovery["documents"] = result
+            except (CatalogError, OSError, HomeAssistantError) as err:
+                # Credentials have already been checked and saved. Report a
+                # partial failure without presenting a valid login as rejected.
+                message = str(err) if isinstance(err, CatalogError) else "No se ha podido completar la consulta o guardar los PDF."
+                warnings.append({"action": action, "message": message})
+                self.activity.record("stores.account", "Mercadona: " + message, source="manual",
+                    diagnostics={"action": action, "trigger": "mail_connect", **getattr(err, "diagnostics", {})})
+        return {**self.status(owner), **recovery, "warnings": warnings}
 
     async def async_mail_disconnect(self, owner):
         async with self._lock:
