@@ -3388,7 +3388,8 @@ async function checkCatalogViews(browser,url,errors){
   await catalog.evaluate(el=>{el.readerData={pending:[]};});
   assert.equal(await catalog.locator('#view-suggestions').isVisible(),true);
   assert.equal(await catalog.locator('#view-suggestions ha-icon').getAttribute('icon'),'mdi:circle-slice-5');
-  assert.equal(await catalog.locator('#suggestions-list > details').count(),3);
+  assert.equal(await catalog.locator('#suggestions-list > details').count(),4);
+  assert.equal(await catalog.locator('#automatic-products-title').textContent(),'Productos creados automáticamente pendientes de revisión (0)');
   await page.evaluate(()=>{
     window.catalogProducts=[
       {id:'pending-info',revision:1,name:'Producto incompleto',category:'',tags:[],barcodes:[],nfc_tags:[],image_url:'',icon:'mdi:shopping',store_links:{},commercial_references:[{id:'r1',store:'carrefour',url:'https://www.carrefour.es/supermercado/producto/R-123/p',name:'Alternativa',last_price:{price:2,currency:'EUR'}}]},
@@ -3399,7 +3400,7 @@ async function checkCatalogViews(browser,url,errors){
   assert.equal(await catalog.locator('#pending-information-title').textContent(),'Productos pendientes de información (1)');
   assert.equal(await information.locator('.pending-information-row').count(),0); // Rows are built only on expansion.
   assert.equal(await information.locator('isl-dev-pending-information-refresh').count(),0);
-  assert.deepEqual(await catalog.locator('#suggestions-list > details > summary > ha-icon').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('icon'))),['mdi:cart-outline','mdi:barcode-scan','mdi:text-box-edit-outline']);
+  assert.deepEqual(await catalog.locator('#suggestions-list > details > summary > ha-icon').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('icon'))),['mdi:cart-outline','mdi:barcode-scan','mdi:text-box-edit-outline','mdi:auto-fix']);
   assert.equal(await catalog.locator('#suggestions-list > details > summary').evaluateAll(nodes=>new Set(nodes.map(node=>getComputedStyle(node).padding)).size),1);
   await information.locator('summary').click();
   await information.getByRole('button',{name:'Completar información de Producto incompleto',exact:true}).click();
